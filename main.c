@@ -348,6 +348,17 @@ static inline void maybe_greet(void)
     greeting_flag = false;
 }
 
+/* eval a top level form. protect it from GC */
+static int eval_top(int sexp)
+{
+    int res;
+
+    shelter_push(sexp, 0);
+    res = eval(sexp, 0);
+    shelter_pop(0);
+    return (res);
+}
+
 static inline void disable_repl_flag(void)
 {
     repl_flag = false;
@@ -506,12 +517,12 @@ int main(int argc, char *argv[])
 		init_pointer();
 		if (!process_flag && !child_flag) {
 		    fputs("> ", stdout);
-		    print(eval(sread(), 0));
+		    print(eval_top(sread()));
 		    putchar('\n');
 		} else if (process_flag) {
 		    ret = setjmp(process_buf);
 		    if (ret == 0) {
-			print(eval(sread(), 0));
+			print(eval_top(sread()));
 			putchar('\n');
 			fflush(stdout);
 			union sigval value;
@@ -534,7 +545,7 @@ int main(int argc, char *argv[])
 		    fflush(stdout);
 		    ret = setjmp(network_buf);
 		    if (ret == 0) {
-			res = eval(exp, 0);
+			res = eval_top(exp);
 			printf("send_to_parent ");
 			print(res);
 			printf("\n");

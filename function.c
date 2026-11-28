@@ -2309,7 +2309,14 @@ void load(int arg1, int th)
 	    break;
 	top_flag = true;
 	restore_repl_flag(save2);
+	/* protect the top level form and the streams from GC */
+	shelter_push(sexp, th);
+	shelter_push(save1, th);
+	shelter_push(input_stream, th);
 	eval(sexp, th);
+	shelter_pop(th);
+	shelter_pop(th);
+	shelter_pop(th);
 	save2 = save_repl_flag();
     }
   cleanup:
@@ -2445,14 +2452,17 @@ int f_stream_ready_p(int arglist, int th)
 /* evaluation function */
 int f_eval(int arglist, int th)
 {
-    int arg1, len;
+    int arg1, len, res;
 
     arg1 = car(arglist);
     len = length(arglist);
     if (len != 1)
 	error(WRONG_ARGS, "eval", arglist, th);
 
-    return (eval(arg1, th));
+    shelter_push(arg1, th);
+    res = eval(arg1, th);
+    shelter_pop(th);
+    return (res);
 }
 
 int f_apply(int arglist, int th)

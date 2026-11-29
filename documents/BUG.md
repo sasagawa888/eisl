@@ -70,3 +70,15 @@ T
 > (= (lcm (* 15 (expt 10 30))       (* 25 (expt 10 30)))  (* 75 (expt 10 30)))
 T
 > 
+
+//------------
+// 2026/11/29
+Easy-ISLisp Ver5.70 [20M cells]
+> (= (isqrt (- (expt 10 90) 1))  (- (expt 10 45) 1))
+Floating point exception (core dumped)
+       |
+       V
+Easy-ISLisp Ver5.70 [20M cells]
+> (= (isqrt (- (expt 10 90) 1))  (- (expt 10 45) 1))
+T
+> 

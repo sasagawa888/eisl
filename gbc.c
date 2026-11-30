@@ -38,6 +38,33 @@ static inline void NOMARK_CELL(int addr)
 }
 
 
+/* explicit stack for marking, recursion crashes on long lists */
+static int *mark_stack = NULL;
+static int mark_size = 0;
+static int mark_pt = 0;
+
+static void mark_push(int addr)
+{
+    if (addr < 0 || addr >= cell_size || USED_CELL(addr))
+	return;
+
+    MARK_CELL(addr);		/* each cell is pushed only once */
+    if (mark_pt >= mark_size) {
+	int new_size = (mark_size == 0) ? 65536 : mark_size * 2;
+	int *new_stack = realloc(mark_stack, sizeof(int) * new_size);
+
+	if (new_stack == NULL) {
+	    fprintf(stderr, "Cannot allocate stack for GC\n");
+	    exit(EXIT_FAILURE);
+	}
+	mark_stack = new_stack;
+	mark_size = new_size;
+    }
+    mark_stack[mark_pt++] = addr;
+}
+
+static void mark_children(int addr);
+
 void gbc_sequence(void)
 {
     int addr, i, j;
@@ -146,15 +173,15 @@ void gbc_sequence(void)
 
 void mark_cell(int addr)
 {
+    mark_push(addr);
+    while (mark_pt > 0)
+	mark_children(mark_stack[--mark_pt]);
+}
+
+static void mark_children(int addr)
+{
     int i, m, n, x;
 
-    if (addr < 0 || addr >= cell_size)
-	return;
-
-    if (USED_CELL(addr))
-	return;
-
-    MARK_CELL(addr);
     switch (GET_TAG(addr)) {
     case EMP:
     case INTN:
@@ -169,7 +196,7 @@ void mark_cell(int addr)
 	n = vector_length(addr);
 	for (i = 0; i < n; i++) {
 	    x = GET_VEC_ELT(addr, i);
-	    mark_cell(x);
+	    mark_push(x);
 	}
 	return;
 
@@ -182,44 +209,44 @@ void mark_cell(int addr)
 	}
 	for (i = 0; i < n; i++) {
 	    x = GET_VEC_ELT(addr, i);
-	    mark_cell(x);
+	    mark_push(x);
 	}
-	mark_cell(cdr(addr));	/* dimension */
+	mark_push(cdr(addr));	/* dimension */
 	return;
 
     case SYM:
-	mark_cell(car(addr));
-	mark_cell(cdr(addr));
-	mark_cell(GET_AUX(addr));
-	mark_cell(GET_PROP(addr));
+	mark_push(car(addr));
+	mark_push(cdr(addr));
+	mark_push(GET_AUX(addr));
+	mark_push(GET_PROP(addr));
 	return;
     case FUNC:
-	mark_cell(car(addr));
-	mark_cell(cdr(addr));
-	mark_cell(GET_AUX(addr));
-	mark_cell(GET_PROP(addr));
+	mark_push(car(addr));
+	mark_push(cdr(addr));
+	mark_push(GET_AUX(addr));
+	mark_push(GET_PROP(addr));
 	return;
     case MACRO:
     case GENERIC:
     case METHOD:
     case CLASS:
     case LIS:
-	mark_cell(car(addr));
-	mark_cell(cdr(addr));
-	mark_cell(GET_AUX(addr));
+	mark_push(car(addr));
+	mark_push(cdr(addr));
+	mark_push(GET_AUX(addr));
 	return;
     case INSTANCE:
-	mark_cell(car(addr));
-	mark_cell(cdr(addr));
-	mark_cell(GET_AUX(addr));
-	mark_cell(GET_OPT(addr));
+	mark_push(car(addr));
+	mark_push(cdr(addr));
+	mark_push(GET_AUX(addr));
+	mark_push(GET_OPT(addr));
 	return;
     case SUBR:
-	mark_cell(GET_AUX(addr));
-	mark_cell(GET_CDR(addr));	//compiled lambda's free variables
+	mark_push(GET_AUX(addr));
+	mark_push(GET_CDR(addr));	//compiled lambda's free variables
 	return;
     case FSUBR:
-	mark_cell(GET_AUX(addr));
+	mark_push(GET_AUX(addr));
 	return;
     default:
 	return;

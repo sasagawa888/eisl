@@ -1562,6 +1562,8 @@ int set_prop(int x, int y);
 int get_prop(int x);
 int get_opt(int x);
 int get_dynpt();
+int get_shelter_pt(int th);
+int set_shelter_pt(int x, int th);
 int set_dynpt(int x);
 int set_catch_symbols(int x);
 char *get_name(int x);

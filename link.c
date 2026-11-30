@@ -118,6 +118,7 @@ void dynamic_link(int x)
     init_f1(PPOP_IDX, pop);
     init_f1(PARGPOP_IDX, arg_pop);
     init_f1(PSHELTERPOP_IDX, shelter_pop);
+    init_f1(GETSHELTERPT_IDX, get_shelter_pt);
     init_f1(EVAL_PARA_IDX, eval_para);
     init_f1(GET_PARA_OUTPUT_IDX, get_para_output);
     init_f1(SEXP_TO_STR_IDX, sexp_to_str);
@@ -175,6 +176,7 @@ void dynamic_link(int x)
     init_f2(PEVAL_IDX, eval);
     init_f2(PPUSH_IDX, push);
     init_f2(PSHELTERPUSH_IDX, shelter_push);
+    init_f2(SETSHELTERPT_IDX, set_shelter_pt);
     init_f2(WRITE_TO_PIPE_IDX, write_to_pipe);
     init_f2(SEND_TO_CHILD_IDX, send_to_child);
 
@@ -280,6 +282,18 @@ int get_prop(int x)
 int get_dynpt(void)
 {
     return (dp[0]);
+}
+
+/* compiled catch & block restore the shelter, since longjmp skips pop */
+int get_shelter_pt(int th)
+{
+    return (lp[th]);
+}
+
+int set_shelter_pt(int x, int th)
+{
+    lp[th] = x;
+    return (x);
 }
 
 

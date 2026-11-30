@@ -65,12 +65,35 @@ static void mark_push(int addr)
 
 static void mark_children(int addr);
 
+/* living bignums. collected while marking */
+static int *big_list = NULL;
+static int big_list_size = 0;
+static int big_list_pt = 0;
+
+static void big_list_push(int addr)
+{
+    if (big_list_pt >= big_list_size) {
+	int new_size = (big_list_size == 0) ? 4096 : big_list_size * 2;
+	int *new_list = realloc(big_list, sizeof(int) * new_size);
+
+	if (new_list == NULL) {
+	    fprintf(stderr, "Cannot allocate bignum list for GC\n");
+	    exit(EXIT_FAILURE);
+	}
+	big_list = new_list;
+	big_list_size = new_size;
+    }
+    big_list[big_list_pt++] = addr;
+}
+
+
 void gbc_sequence(void)
 {
     int addr, i, j;
 
     DBG_PRINTF("enter  M&S-GC free=%d\n", fc[0]);
 
+    big_list_pt = 0;
     /* mark hash table */
     for (i = 0; i < HASHTBSIZE; i++)
 	mark_cell(cell_hash_table[i]);
@@ -125,6 +148,8 @@ void gbc_sequence(void)
     /* mark setf_list. generic functions related setf */
     mark_cell(setf_list);
 
+    /* all living bignums are found */
+    big_compact(big_list, big_list_pt);
 
     if (!thread_flag) {
 	addr = 0;
@@ -190,7 +215,9 @@ static void mark_children(int addr)
     case CHR:
     case STR:
     case STREAM:
+	return;
     case BIGN:
+	big_list_push(addr);
 	return;
     case VEC:
 	n = vector_length(addr);
@@ -293,7 +320,7 @@ int check_gbc(int th)
     }
 
 
-    if (fc[th] < FREESIZE) {
+    if (fc[th] < FREESIZE || big_pt0 >= big_gc_limit) {
 	gbc();
     }
 

@@ -1,23 +1,19 @@
 /* 
 *  bignum data structure.
 *  bigcell[BIGISZE]  array of 32bit integer.
-*  big_pt0  pointer of temporaly bignum. 
-*  big_pt1  pointer of parmanent bignum.
-*  90% of bigcell is temporaly area and rest 10% is parmanent area.
-*  in temporaly area rear 10% is working area for divide function.
-*  bigcell = [[temporaly50%,temporalyworking40%],parmanent10%]
+*  big_pt0  pointer of free area.
 *  each bignum   elementn ... element1,element0
 *  Car-part of the cell has the pointer of MSB.
 *  Cdr-part of then cell has the length
+*  When free area becomes small, garbage collection moves living bignums
+*  to the beginning of bigcell (see big_compact()).
 *  
    bigcell[int]                  heap[cell structure]
-   |(temporarly)|               |          |
-   |LSB  ^      |      |-------<|BIGN(car) |
-   |     |      |      |        |          |
-   |MSB         |<------        |          |
-   |(working)   | big_pt0       |          |
-   |            |               |          |
-   |(parmanent) | big_pt1       |          |
+   |                |           |          |
+   |LSB  ^          |      |---<|BIGN(car) |
+   |     |          |      |    |          |
+   |MSB         <----------|    |          |
+   |free area   | big_pt0       |          |
 
 
 * NTT-Multiply
@@ -75,6 +71,59 @@ void set_pointer(int x, int y)
 }
 
 
+int big_gc_limit = BIGSIZE / 2;	/* when big_pt0 is over this, invoke GC */
+
+/* check that n elements can be used */
+void big_reserve(long n)
+{
+    if ((long) big_pt0 + n >= BIGSIZE)
+	error(RESOURCE_ERR, "bignum", NIL, 0);
+}
+
+static int big_lsb(int x)
+{
+    return (get_pointer(x) - get_length(x) + 1);
+}
+
+static int compare_lsb(const void *a, const void *b)
+{
+    int x = big_lsb(*(const int *) a);
+    int y = big_lsb(*(const int *) b);
+
+    return ((x > y) - (x < y));
+}
+
+/* move living bignums to the beginning of bigcell.
+ * addr[] is n living bignum cells. some of them may share elements.
+ */
+void big_compact(int *addr, int n)
+{
+    int i, lsb, msb, end, shift, free_pt;
+
+    qsort(addr, n, sizeof(int), compare_lsb);
+
+    free_pt = 0;		/* next element to write */
+    end = 0;			/* next of the last element already moved */
+    shift = 0;
+    for (i = 0; i < n; i++) {
+	lsb = big_lsb(addr[i]);
+	msb = get_pointer(addr[i]);
+	if (lsb >= end) {	/* not shared */
+	    shift = lsb - free_pt;
+	    end = lsb;
+	}
+	while (end <= msb) {
+	    bigcell[end - shift] = bigcell[end];
+	    end++;
+	}
+	free_pt = end - shift;
+	set_pointer(addr[i], msb - shift);
+    }
+    big_pt0 = free_pt;
+    big_gc_limit = (big_pt0 < BIGSIZE / 4) ? BIGSIZE / 2
+	: big_pt0 + (BIGSIZE - big_pt0) / 2;
+}
+
 int make_big(char *bignum)
 {
     char integer[15];
@@ -101,6 +150,7 @@ int make_big(char *bignum)
 	return (make_int(sign * atoi(bignum)));
     /* length to check long data type */
     len = 0;
+    big_reserve((long) strlen(bignum) / 9 + 2);
     /* generate bignum data cell */
     res = gen_big();
 
@@ -112,7 +162,7 @@ int make_big(char *bignum)
 		i--;
 	    }
 	    integer[9] = NUL;
-	    bigcell[big_pt1++] = atoi(integer);
+	    bigcell[big_pt0++] = atoi(integer);
 	    len++;
 	} else {
 	    integer[i + 1] = NUL;
@@ -120,7 +170,7 @@ int make_big(char *bignum)
 		integer[i] = bignum[i];
 		i--;
 	    }
-	    bigcell[big_pt1++] = atoi(integer);
+	    bigcell[big_pt0++] = atoi(integer);
 	    len++;
 	}
     }
@@ -128,8 +178,8 @@ int make_big(char *bignum)
     if (len == 2) {
 	long long int l, m;
 
-	l = (long long int) bigcell[big_pt1 - 1] * BIGNUM_BASE;
-	m = (long long int) bigcell[big_pt1 - 2];
+	l = (long long int) bigcell[big_pt0 - 1] * BIGNUM_BASE;
+	m = (long long int) bigcell[big_pt0 - 2];
 	m = (l + m) * sign;
 	SET_TAG(res, LONGN);
 	SET_LONG(res, m);
@@ -137,7 +187,7 @@ int make_big(char *bignum)
 	return (res);
     } else {
 	SET_TAG(res, BIGN);
-	set_pointer(res, big_pt1 - 1);
+	set_pointer(res, big_pt0 - 1);
 	set_length(res, len);
 	set_sign(res, sign);
 	SET_AUX(res, cbignum);
@@ -309,6 +359,7 @@ int big_int_to_big(int x)
 {
     int res, y;
 
+    big_reserve(1);
     y = GET_INT(x);
     bigcell[big_pt0++] = abs(y);
     res = gen_big();
@@ -326,6 +377,7 @@ int big_long_to_big(int x)
     int res, i2, i1;
     long long int l;
 
+    big_reserve(2);
     l = GET_LONG(x);
     i2 = llabs(l) % BIGNUM_BASE;
     i1 = llabs(l) / BIGNUM_BASE;
@@ -411,6 +463,7 @@ int big_shift_right(int x, int n)
 	return (x);
     len = get_length(x);
     pointer = get_pointer(x) - len + 1;	// LSB
+    big_reserve((long) len + n);
     res = gen_big();
     set_sign(res, get_sign(x));
 
@@ -441,6 +494,7 @@ int big_zero_supress(int x, int n)
 
     len = get_length(x);
     pointer = get_pointer(x) - len + 1;	// LSB
+    big_reserve((long) get_length(x) + n + 1);
     res = gen_big();
     set_sign(res, get_sign(x));
 
@@ -457,24 +511,9 @@ int big_zero_supress(int x, int n)
     return (res);
 }
 
+/* bignum area is managed by GC. there is no parmanent area now. */
 int big_to_parmanent(int x)
 {
-    int len, pointer;
-
-    if (!bignump(x))
-	return (x);
-
-    len = get_length(x);
-    pointer = get_pointer(x);
-
-    big_pt1 = big_pt1 + len;
-    int i;
-    for (i = 0; i < len; i++) {
-	bigcell[big_pt1 - i] = bigcell[pointer - i];
-    }
-
-    big_pt1++;
-    set_pointer(x, big_pt1 - 1);
     return (x);
 }
 
@@ -556,6 +595,7 @@ int big_plus1(int arg1, int arg2)
     len2 = get_length(arg2);
     pointerx = get_pointer(arg1) - len1 + 1;	//LSB
     pointery = get_pointer(arg2) - len2 + 1;	//LSB
+    big_reserve((long) ((len1 > len2) ? len1 : len2) + 1);
     res = gen_big();
     set_sign(res, 1);
     c = 0;
@@ -639,6 +679,7 @@ int big_minus1(int arg1, int arg2)
     len2 = get_length(arg2);
     pointerx = get_pointer(arg1) - len1 + 1;	// LSB
     pointery = get_pointer(arg2) - len2 + 1;	// LSB
+    big_reserve((long) ((len1 > len2) ? len1 : len2) + 1);
     res = gen_big();
     set_sign(res, 1);
     c = 0;
@@ -734,6 +775,7 @@ int big_mult1(int arg1, int arg2)
     len1 = get_length(arg1);
     len2 = get_length(arg2);
     len = len1 + len2;
+    big_reserve((long) len + 2);
     set_sign(res, 1);
 
     /* clear area of calculate */
@@ -819,6 +861,7 @@ static int big_divide_abs(int x, int y, bool rem)
     lsby = get_pointer(y) - get_length(y) + 1;
     m = (len >= n) ? len - n : 0;
 
+    big_reserve((long) len + n + 2);
     u = (int *) calloc((size_t) len + n + 2, sizeof(int));	/* dividend -> remainder */
     v = (int *) calloc((size_t) n + 1, sizeof(int));	/* divisor */
     q = (int *) calloc((size_t) m + 1, sizeof(int));	/* quotient */
@@ -1027,6 +1070,7 @@ int big_div_i(int x, int y)
 
     res = gen_big();
     len = n = get_length(x);
+    big_reserve((long) len + 2);
     msb = get_pointer(big_abs(x));
     sign1 = get_sign(x);
 
@@ -1081,6 +1125,7 @@ int big_mult_i(int x, int y)
 
     res = gen_big();
     len = n = get_length(x);
+    big_reserve((long) len + 2);
     pointer = get_pointer(x) - len + 1;	//LSB
     sign1 = get_sign(x);
 
@@ -1327,6 +1372,8 @@ int big_ntt_mult(int x, int y)
     ans_len = lenx + leny + 1;
     if (ans_len * 2 * 3 > NTTSIZE)
 	error(RESOURCE_ERR, "ntt-mult", make_int(ans_len), 0);
+
+    big_reserve((long) ans_len + 2);
 
     /* prepare NTT data. datasize is twice of max_len
      * Each one bigcell needs 3 NTT data.  n= 2^x >= max_len*2*3

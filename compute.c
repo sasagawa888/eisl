@@ -920,6 +920,7 @@ int isqrt3(int x)
     msb = ceil(sqrt(msb + 1.0)) + 1.0;
     len = (len - 1) / 2;
 
+    big_reserve((long) len + 3);
     for (i = 0; i < len; i++)
 	bigcell[big_pt0++] = 0;
     if (msb >= BIGNUM_BASE) {	/* carry */

@@ -1242,11 +1242,11 @@ defgeneric compile
                                                             nil)))
                      (format code2 ")~%{")
                      (comp-defgeneric-body1 body (varlis-to-lambda-args varlis))
-                     (if (= priority around)
-                         (format code2 "return(res);"))
-                     (if (and (= priority primary)
-                              (not (has-after-qualifier-p (cdr x))))
-                         (format code2 "return(res);"))
+                     (cond ((or (= priority around)
+                                (and (= priority primary)
+                                     (not (has-after-qualifier-p (cdr x)))))
+                            (gen-shelterpop code2 (reverse generic-args))
+                            (format code2 "return(res);")))
                      (format code2 "}~%"))
                  (comp-defgeneric-body (cdr x)))))
 
@@ -1655,25 +1655,27 @@ defgeneric compile
                       (format code1 "arg~D," m)))))
 
     ;; args = (x)
-    ;; if(CELLRANGE(x)) Fshelterpush(x)
+    ;; ;int sh_x=CELLRANGE(x); if(sh_x) Fshelterpush(x)
+    ;; x may be changed by setq, so whether x was pushed is kept in sh_x.
+    ;; the first semicolon is for the label of tail recursion.
     (defun gen-shelterpush (stream ls)
         (unless (null ls)
                 (for ((ls1 (remove ':rest (remove '&rest ls)) (cdr ls1)))
                      ((null ls1)
                       t )
-                     (format stream "if(CELLRANGE(~A)) Fpshelterpush(~A,th);~%"
+                     (format stream ";int sh_~A=CELLRANGE(~A);if(sh_~A) Fpshelterpush(~A,th);~%"
+                           (conv-name (car ls1)) (conv-name (car ls1))
                            (conv-name (car ls1)) (conv-name (car ls1))))))
 
     ;; args = (x)
-    ;; if(CELLRANGE(x)) Fshelterpop(x)
+    ;; if(sh_x) Fshelterpop()
     (defun gen-shelterpop (stream ls)
         (unless (null ls)
                 (for ((ls1 (remove ':rest (remove '&rest ls)) (cdr ls1)))
                      ((null ls1)
                       t )
-                     (format stream "if(CELLRANGE(~A)) ~A=Fpshelterpop(th);~%" 
-                        (conv-name (car ls1)) (conv-name (car ls1))))))
-                     
+                     (format stream "if(sh_~A) Fpshelterpop(th);~%"
+                           (conv-name (car ls1))))))
 
     ;;Fcheckgbc();
     (defun gen-checkgc ()

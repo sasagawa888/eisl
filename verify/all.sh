@@ -1,5 +1,6 @@
 eisl -s verify/array.lsp
 eisl -s verify/bignum.lsp
+eisl -s verify/bignum2.lsp
 eisl -s verify/char.lsp
 eisl -s verify/cond.lsp
 eisl -s verify/block.lsp

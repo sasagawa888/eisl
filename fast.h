@@ -130,6 +130,16 @@ static inline int Fpshelterpop(int x)
     return f1[PSHELTERPOP_IDX] (x);
 }
 
+static inline int Fgetshelterpt(int x)
+{
+    return f1[GETSHELTERPT_IDX] (x);
+}
+
+static inline int Fsetshelterpt(int x, int y)
+{
+    return f2[SETSHELTERPT_IDX] (x, y);
+}
+
 static inline int Fgetdynpt(void)
 {
     return f0[GETDYNPT_IDX] ();

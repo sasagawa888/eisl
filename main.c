@@ -181,8 +181,7 @@ int try_res;			/* argument list */
 
 
 /* bignum pointer */
-int big_pt0 = 0;		/* pointer of temporaly bignum */
-int big_pt1 = BIGNUM_PARMA;	/* pointer of parmanent bignum */
+int big_pt0 = 0;		/* pointer of free area of bigcell */
 
 
 /* longjmp control and etc */
@@ -613,7 +612,6 @@ void init_pointer(void)
     charcnt = 0;
     generic_func = NIL;
     generic_vars = NIL;
-    big_pt0 = 0;
     unwind_nest = 0;
 	open_flag = false;
     /* clear nest level of tracing function. */

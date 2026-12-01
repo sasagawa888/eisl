@@ -93,8 +93,6 @@ static const int FEND = 6;
 
 static const int BIGNUM_BASE = 1000000000;
 static const int FAILSE = -1000000000;
-static const int BIGNUM_WORK = BIGSIZE * 5 / 10;	// from 50% to 90% of bigcell area is working area.
-static const int BIGNUM_PARMA = BIGSIZE * 9 / 10;	//from 90% to 100% of bigcell area is parmanent area
 
 
 typedef enum __packed { EMP, INTN, FLTN, LONGN, BIGN, VEC, ARR, CHR, STR,
@@ -251,7 +249,7 @@ extern int bigcell[BIGSIZE];
 
 /* bignum pointer, NTT(FFT) input_vector */
 extern int big_pt0;
-extern int big_pt1;
+extern int big_gc_limit;
 
 /* debugger */
 extern int examin_sym;
@@ -816,6 +814,8 @@ int big_shift_right(int x, int n);
 int big_simplify(int x);
 int big_smallerp(int arg1, int arg2);
 int big_to_parmanent(int x);
+void big_reserve(long n);
+void big_compact(int *addr, int n);
 int big_zero_supress(int x, int n);
 int bind_args(int x);
 int bin_token(char buf[]);

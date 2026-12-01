@@ -65,6 +65,28 @@ static void mark_push(int addr)
 
 static void mark_children(int addr);
 
+/* Compiled code holds cells only in C variables. e.g. variables of let.
+ * So every int in the C stack of this thread which looks like a cell
+ * address is regarded as living (conservative).
+ * Cells are never moved by GC, therefore a wrong guess only keeps garbage.
+ */
+_Thread_local char *stack_base = NULL;	/* bottom of C stack, set by main() and parallel() */
+
+__attribute__((noinline))
+static void mark_c_stack(void)
+{
+    char *p = __builtin_frame_address(0);
+    int addr;
+
+    if (stack_base == NULL)
+	return;
+    for (; p + sizeof(int) <= stack_base; p += sizeof(int)) {
+	addr = *(volatile int *) p;
+	if (addr > 0 && addr < cell_size)
+	    mark_cell(addr);
+    }
+}
+
 /* living bignums. collected while marking */
 static int *big_list = NULL;
 static int big_list_size = 0;
@@ -97,6 +119,10 @@ void gbc_sequence(void)
     /* mark hash table */
     for (i = 0; i < HASHTBSIZE; i++)
 	mark_cell(cell_hash_table[i]);
+
+    /* mark C stack. registers are saved in this frame before it */
+    __builtin_unwind_init();
+    mark_c_stack();
 
     /* mark nil and t */
     MARK_CELL(NIL);

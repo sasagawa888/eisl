@@ -368,6 +368,8 @@ int main(int argc, char *argv[])
 {
     int errret, ret;
 
+    stack_base = __builtin_frame_address(0);
+
     if (setupterm((char *) 0, 1, &errret) == ERR ||
 	key_up == NULL || key_down == NULL ||
 	key_right == NULL || key_left == NULL) {

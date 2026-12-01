@@ -58,6 +58,8 @@ void *parallel(void *arg)
     int ret;
     int num = *(int *) arg;
 
+    stack_base = __builtin_frame_address(0);
+
     while (1) {
 	pthread_mutex_lock(&mutex);
 	pthread_cond_wait(&mt_cond_para[num], &mutex);

@@ -1465,76 +1465,114 @@ int read_list(void)
 int read_bin(char *buf)
 {
     char str[BUFSIZE], *e;
-    int pos, n, res, inc;
+    int pos, n, res, inc, sign;
 
     n = strlen(buf);
     if (n <= 31)
-	return (make_int((int) strtol(buf, &e, 2)));
+        return (make_int((int) strtol(buf, &e, 2)));
 
     pos = 0;
+    sign = 1;
+
+    if (buf[pos] == '-') {
+        sign = -1;
+        pos++;
+    } else if (buf[pos] == '+') {
+        pos++;
+    }
+
     res = make_int(0);
     inc = make_int(2);
 
     while (pos < n) {
-	int part;
+        int part;
 
-	str[0] = buf[pos];
-	str[1] = NUL;
-	pos++;
-	part = make_int((int) strtol(str, &e, 2));
-	res = plus(mult(res, inc), part);
+        str[0] = buf[pos];
+        str[1] = NUL;
+        pos++;
+        part = make_int((int) strtol(str, &e, 2));
+        res = plus(mult(res, inc), part);
     }
+
+    if (sign == -1)
+        res = mult(res, make_int(-1));
+
     return (res);
 }
 
 int read_oct(char *buf)
 {
     char str[BUFSIZE], *e;
-    int pos, n, res, inc;
+    int pos, n, res, inc, sign;
 
     n = strlen(buf);
     if (n <= 10)
-	return (make_int((int) strtol(buf, &e, 8)));
+        return (make_int((int) strtol(buf, &e, 8)));
 
     pos = 0;
+    sign = 1;
+
+    if (buf[pos] == '-') {
+        sign = -1;
+        pos++;
+    } else if (buf[pos] == '+') {
+        pos++;
+    }
+
     res = make_int(0);
     inc = make_int(8);
 
     while (pos < n) {
-	int part;
+        int part;
 
-	str[0] = buf[pos];
-	str[1] = NUL;
-	pos++;
-	part = make_int((int) strtol(str, &e, 8));
-	res = plus(mult(res, inc), part);
+        str[0] = buf[pos];
+        str[1] = NUL;
+        pos++;
+        part = make_int((int) strtol(str, &e, 8));
+        res = plus(mult(res, inc), part);
     }
+
+    if (sign == -1)
+        res = mult(res, make_int(-1));
+
     return (res);
 }
-
 
 int read_hex(char *buf)
 {
     char str[BUFSIZE], *e;
-    int pos, n, res, inc;
+    int pos, n, res, inc, sign;
 
     n = strlen(buf);
     if (n <= 7)
-	return (make_int((int) strtol(buf, &e, 16)));
+        return (make_int((int) strtol(buf, &e, 16)));
 
     pos = 0;
+    sign = 1;
+
+    if (buf[pos] == '-') {
+        sign = -1;
+        pos++;
+    } else if (buf[pos] == '+') {
+        pos++;
+    }
+
     res = make_int(0);
     inc = make_int(16);
 
     while (pos < n) {
-	int part;
+        int part;
 
-	str[0] = buf[pos];
-	str[1] = NUL;
-	pos++;
-	part = make_int((int) strtol(str, &e, 16));
-	res = plus(mult(res, inc), part);
+        str[0] = buf[pos];
+        str[1] = NUL;
+        pos++;
+        part = make_int((int) strtol(str, &e, 16));
+        res = plus(mult(res, inc), part);
     }
+
+    if (sign == -1)
+        res = mult(res, make_int(-1));
+
     return (res);
 }
 

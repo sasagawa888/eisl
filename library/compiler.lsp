@@ -3182,10 +3182,34 @@ defgeneric compile
         (comp stream (elt x 1) env args tail name global test clos)
         (format stream ")"))
 
+    ;; throw and return-from decrease the count of their own tag only.
+    ;; counts of catch and block passed through by the jump stay increased,
+    ;; so keep counts of all tags of this file before setjmp and restore them
+    ;; after longjmp. e.g. int svt0=Fgetprop(Fmakesym("FOO"));
+    (defun gen-save-tag-count (stream)
+        (for ((tag catch-block-tag (cdr tag))
+              (m 0 (+ m 1)) )
+             ((null tag)
+              t )
+             (format stream "int svt~D=Fgetprop(Fmakesym(\"" m)
+             (format-object stream (car tag) nil)
+             (format stream "\"));~%")))
+
+    ;; e.g. Fsetprop(Fmakesym("FOO"),svt0);
+    (defun gen-restore-tag-count (stream)
+        (for ((tag catch-block-tag (cdr tag))
+              (m 0 (+ m 1)) )
+             ((null tag)
+              t )
+             (format stream "Fsetprop(Fmakesym(\"")
+             (format-object stream (car tag) nil)
+             (format stream "\"),svt~D);~%" m)))
+
     (defun comp-catch (stream x env args tail name global test clos)
         (let ((tag (elt (elt x 1) 1)))
            (set-property unwind-nest tag 'unwind-nest)
            (format stream "({int res,ret,i,savelp=Fgetshelterpt(th);~% ")
+           (gen-save-tag-count stream)
            (format stream "Fset_error_flag(1);~%")
            (format stream "i = Fgetprop(Fmakesym(\"")
            (format-object stream tag nil)
@@ -3203,6 +3227,7 @@ defgeneric compile
            (format stream "\"),i);~%")
            (format stream "}~% else{~%")
            (format stream "ret = 0;Fsetshelterpt(savelp,th);~%")
+           (gen-restore-tag-count stream)
            (format stream
                    "if(Fget_error_flag()){Frestore_error_handler();}~%")
            (format stream "res=catch_arg;}~%")
@@ -3243,6 +3268,7 @@ defgeneric compile
                 (error* "block: not symbol" (elt x 1)))
         (let ((tag (elt x 1)))
            (format stream "({int res,ret,i,savelp=Fgetshelterpt(th);~% ")
+           (gen-save-tag-count stream)
            (format stream "i = Fgetprop(Fmakesym(\"")
            (format-object stream tag nil)
            (format stream "\"));~%")
@@ -3259,6 +3285,7 @@ defgeneric compile
            (format stream "\"),i);~%")
            (format stream "}~% else{~%")
            (format stream "ret = 0;Fsetshelterpt(savelp,th);~%")
+           (gen-restore-tag-count stream)
            (format stream "res=block_arg;}~%")
            (format stream "res;})")))
 

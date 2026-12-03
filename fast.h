@@ -140,6 +140,41 @@ static inline int Fsetshelterpt(int x, int y)
     return f2[SETSHELTERPT_IDX] (x, y);
 }
 
+static inline int Fgetcunwindpt(void)
+{
+    return f0[GETCUNWINDPT_IDX] ();
+}
+
+static inline int Fsetcunwindpt(int x)
+{
+    return f1[SETCUNWINDPT_IDX] (x);
+}
+
+static inline int Fcunwindpush(jmp_buf * x)
+{
+    return f3[CUNWINDPUSH_IDX] ((char *) x);
+}
+
+static inline int Fcunwindgo(struct cunwind_jump *x)
+{
+    return f3[CUNWINDGO_IDX] ((char *) x);
+}
+
+static inline int Fcunwindpending(struct cunwind_jump *x)
+{
+    return f3[CUNWINDPENDING_IDX] ((char *) x);
+}
+
+/* throw and return-from. execute clean-up until limit, then go to target */
+static inline void Fcunwindstart(jmp_buf * target, int limit)
+{
+    struct cunwind_jump jump;
+
+    jump.limit = limit;
+    __builtin_memcpy(&jump.target, target, sizeof(jmp_buf));
+    f3[CUNWINDSTART_IDX] ((char *) &jump);
+}
+
 static inline int Fgetdynpt(void)
 {
     return f0[GETDYNPT_IDX] ();

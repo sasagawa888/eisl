@@ -1015,6 +1015,7 @@ int f_block(int arglist, int th)
     block_data[block_pt][0] = tag;
     block_data[block_pt][1] = ep[th];
     block_data[block_pt][2] = unwind_nest;
+    block_data[block_pt][3] = get_cunwind_pt();
     block_tag_check[block_pt] =
 	find_return_from_p(macroexpand_all(arg2, th));
     /* save flag. if exist return-from 1 else -1 */
@@ -1092,7 +1093,8 @@ int f_return_from(int arglist, int th)
 
     block_arg = f_progn(arg2, th);
     ep[th] = block_data[block_pt][1];	/* restore environment */
-    longjmp(block_buf[block_pt], 1);
+    cunwind_longjmp(block_buf[block_pt], block_data[block_pt][3]);
+    return (UNDEF);
 }
 
 int f_catch(int arglist, int th)
@@ -1118,6 +1120,7 @@ int f_catch(int arglist, int th)
     catch_data[catch_pt][1] = ep[th];
     catch_data[catch_pt][2] = unwind_nest;
     catch_data[catch_pt][3] = ap[th];
+    catch_data[catch_pt][4] = get_cunwind_pt();
     cp = catch_pt;
     catch_pt++;
 
@@ -1198,7 +1201,8 @@ int f_throw(int arglist, int th)
     catch_arg = eval(arg2, th);
     ep[th] = catch_data[i][1];	/* restore environment */
     ap[th] = catch_data[i][3];	/* restore args pointer */
-    longjmp(catch_buf[i], 1);
+    cunwind_longjmp(catch_buf[i], catch_data[i][4]);
+    return (UNDEF);
 }
 
 int f_tagbody(int arglist, int th)
@@ -1919,10 +1923,14 @@ int f_defmethod(int arglist, int th)
     return (arg1);
 }
 
+int error_cunwind = 0;		/* clean-ups at ignore-errors */
+int cont_cunwind = 0;		/* clean-ups at signal-condition */
+
 int f_ignore_errors(int arglist, int th)
 {
     volatile int res, save1, save2, ret;
 
+    error_cunwind = get_cunwind_pt();
     ignore_flag = true;
     save1 = input_stream;
     save2 = output_stream;

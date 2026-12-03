@@ -4,7 +4,16 @@
 
 #ifndef FFI_H
 #define FFI_H
+#include <setjmp.h>
 #define CELLSIZE 20000000
+
+/* pending nonlocal exit. see cunwind_go() */
+struct cunwind_jump {
+    int limit;			/* number of clean-ups which remain */
+    int catch_arg;		/* values of interpreter's throw & return-from */
+    int block_arg;
+    jmp_buf target;		/* copied, because clean-up may reuse the buffer */
+};
 static const int NIL = 0;
 static const int T = 2;
 static const int SMALL_INT_MAX = 1000000000;
@@ -48,6 +57,7 @@ typedef void (*tfunc)(const char *, int (*func)(int, int));
 
 enum { GBC_IDX, GETDYNPT_IDX, GET_ERROR_HANDLER_IDX, GET_ERROR_FLAG_IDX, 
     RESTORE_ERROR_HANDLER_IDX, WAIT_PARA_IDX, JUMP_TO_REPL_IDX, CLEAR_CHILD_SIGNAL_IDX,
+    GETCUNWINDPT_IDX,
     NUM_FN0S
 };
 enum { CAR_IDX, CDR_IDX, CADR_IDX, CADDR_IDX,
@@ -62,7 +72,7 @@ enum { CAR_IDX, CDR_IDX, CADR_IDX, CADDR_IDX,
     SEXP_TO_STR_IDX, STR_TO_SEXP_IDX, READ_FROM_PIPE_IDX, KILL_REST_PROCESS_IDX,
     READ_FROM_PIPE_PART_IDX, CHECKGBC_IDX, RECEIVE_FROM_CHILD_IDX,
     WAIT_ALL_IDX, WAIT_AND_IDX, WAIT_OR_IDX, CLEAR_PARENT_BUFFER_IDX, PRINT_IDX,
-    GETSHELTERPT_IDX,
+    GETSHELTERPT_IDX, SETCUNWINDPT_IDX,
     NUM_FN1S
 };
 enum { CONS_IDX, NTH_IDX, SETCAR_IDX, SETCDR_IDX,
@@ -79,7 +89,9 @@ enum { CONS_IDX, NTH_IDX, SETCAR_IDX, SETCDR_IDX,
 	NUM_FN2S
 };
 enum { MAKESTR_IDX, MAKESYM_IDX, MAKECHAR_IDX, MAKESTRFLT_IDX,
-    MAKEBIG_IDX, MAKESTRLONG_IDX, MAKEFASTSTRLONG_IDX, NUM_FN3S
+    MAKEBIG_IDX, MAKESTRLONG_IDX, MAKEFASTSTRLONG_IDX,
+    CUNWINDPUSH_IDX, CUNWINDSTART_IDX, CUNWINDGO_IDX, CUNWINDPENDING_IDX,
+    NUM_FN3S
 };
 enum { GETLONG_IDX, NUM_FN4S };
 enum { STRINGSET_IDX, ARRAYSET_IDX, MEMBER1_IDX,

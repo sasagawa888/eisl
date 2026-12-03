@@ -265,6 +265,7 @@ extern int prof_dt1[PROFSIZE];
 
 /* Dynamic cell */
 extern int cell_size;
+extern _Thread_local char *stack_base;
 
 
 #define DEF_GETTER(RETURN_TYPE, NAME, MEMBER, DEFAULT) \

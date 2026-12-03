@@ -208,6 +208,9 @@ defgeneric compile
     (defglobal function-arg nil)
     (defglobal generic-name-arg nil)
     (defglobal catch-block-tag nil)
+    ;; when function has catch or block, variables are volatile.
+    ;; because longjmp may lose the value changed by setq.
+    (defglobal volatile-enable nil)
     (defglobal unwind-cleanup nil)
     (defglobal unwind-nest 0)
     (defglobal file-name-and-ext nil)
@@ -809,6 +812,7 @@ defgeneric compile
         (setq function-arg nil)
         (setq generic-name-arg nil)
         (setq catch-block-tag nil)
+        (setq volatile-enable nil)
         (setq user-class nil)
         (setq c-lang-option "")
         (setq code0 (open-output-file (string-append fname "0" ext)))
@@ -1030,7 +1034,26 @@ defgeneric compile
             (format code1 "}~%")))
 
     ;;genrate int XXX(int x, ...){...} this is main function.
+    (defun volatile-int ()
+        (if volatile-enable "volatile int" "int"))
+
+    (defun volatile-double ()
+        (if volatile-enable "volatile double" "double"))
+
+    ;; catch and block use setjmp
+    (defun has-exit-p (x)
+        (cond ((null x) nil)
+              ((symbolp x) (if (member x '(catch block)) t nil))
+              ((atom x) nil)
+              ((has-exit-p (car x)) t)
+              (t (has-exit-p (cdr x)))))
+
     (defun comp-defun2 (x)
+        (setq volatile-enable (has-exit-p (macroexpand-all (cdr (cdr (cdr x))))))
+        (comp-defun2-body x)
+        (setq volatile-enable nil))
+
+    (defun comp-defun2-body (x)
         (let ((name (elt x 1))
               (args (elt x 2))
               (body (cdr (cdr (cdr x)))) )
@@ -1067,7 +1090,9 @@ defgeneric compile
                     (format code2 ";~%")))))
 
     (defun comp-lambda2 (body env args name clos)
-        (let ((stream (lambda-stream-callee)))
+        (let ((stream (lambda-stream-callee))
+              (save volatile-enable) )
+           (setq volatile-enable (has-exit-p (macroexpand-all body)))
            (format stream "static int ~A" (conv-name name))
            (gen-arg2 stream args)
            (format stream "{~%")
@@ -1083,6 +1108,7 @@ defgeneric compile
                  (comp stream (car body1) (append args env) args nil name nil nil clos)
                  (format stream ";~%")
                  (gen-shelterpop stream (reverse args))
+                 (setq volatile-enable save)
                  (format stream "return(res);}~%") )
                 (comp stream (car body1) (append args env) args nil name nil nil clos)
                 (format stream ";~%"))))
@@ -1160,6 +1186,8 @@ defgeneric compile
                (args (varlis-to-lambda-args (elt x 2)))
                (method (eisl-get-method name)) )
             (setq generic-args args)
+            (setq volatile-enable
+                  (any (lambda (m) (has-exit-p (macroexpand-all (cdr (eisl-get-method-body m))))) method))
             (format code2 "static int ")
             (format code2 (convert (conv-name name) <string>))
             (gen-arg2 code2 args)
@@ -1176,6 +1204,7 @@ defgeneric compile
             (gen-error-argument args)
             (format code2 ");~%")
             (format code2 "return(res);}~%"))
+        (setq volatile-enable nil)
         (setq rest-method nil)
         (setq method-args nil)
         (setq generic-args nil)
@@ -1604,8 +1633,8 @@ defgeneric compile
             (format stream "int th)")
             (for ((ls1 (remove '&rest (remove ':rest ls)) (cdr ls1)))
                  ((null (cdr ls1))
-                  (format stream "int ~A, int th)" (conv-name (car ls1))))
-                 (format stream "int ~A," (conv-name (car ls1))))))
+                  (format stream "~A ~A, int th)" (volatile-int) (conv-name (car ls1))))
+                 (format stream "~A ~A," (volatile-int) (conv-name (car ls1))))))
 
     ;;for generic-function (call-next-method)
     ;;make copy original arguments. (call-next-method) uses this copy 
@@ -2586,7 +2615,7 @@ defgeneric compile
 
     (defun comp-let2 (stream x env args tail name global test clos)
         (unless (symbolp (elt x 0)) (error* "let: illegal let form" x))
-        (format stream "int ")
+        (format stream "~A " (volatile-int))
         (format stream (convert (conv-name (elt x 0)) <string>))
         (format stream " = ")
         (comp stream (elt x 1) env args nil name global test clos)
@@ -3875,19 +3904,19 @@ defgeneric compile
                   (n 0 (+ n 1)) )
                  ((null (cdr ls1))
                   (cond ((eq (elt type n) (class <fixnum>))
-                        (format stream "int ")
+                        (format stream "~A " (volatile-int))
                         (format-object stream (conv-name (car ls1)) nil)
                         (format stream ", int th)"))
                        ((eq (elt type n) (class <float>))
-                        (format stream "double ")
+                        (format stream "~A " (volatile-double))
                         (format-object stream (conv-name (car ls1)) nil)
                         (format stream ",int th)"))) )
                  (cond ((eq (elt type n) (class <fixnum>))
-                        (format stream "int ")
+                        (format stream "~A " (volatile-int))
                         (format-object stream (conv-name (car ls1)) nil)
                         (format stream ","))
                        ((eq (elt type n) (class <float>))
-                        (format stream "double ")
+                        (format stream "~A " (volatile-double))
                         (format-object stream (conv-name (car ls1)) nil)
                         (format stream ","))))))
 

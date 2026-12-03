@@ -4165,14 +4165,17 @@ defgeneric compile
         (cond ((null x) type-env)
               (t
                (let ((new-env (inference-case2 (cdr (car x)) type-env)))
-                  (if (not (eq new-env 'no))
-                      (inference-case1 (cdr x) new-env)
-                      (warning "case mismatch" x))))))
+                  (cond ((not (eq new-env 'no)) (inference-case1 (cdr x) new-env))
+                        (t (warning "case mismatch" (car x))
+                           (inference-case1 (cdr x) type-env)))))))
 
     (defun inference-case2 (x type-env)
         (if (null x)
             type-env
-            (inference-case2 (cdr x) (inference (car x) type-env))))
+            (let ((new-env (inference (car x) type-env)))
+               (if (eq new-env 'no)
+                   'no
+                   (inference-case2 (cdr x) new-env)))))
 
     ;;if syntax
     (defun inference-if (x type-env)
@@ -4277,7 +4280,11 @@ defgeneric compile
 
     (defun inference-while1 (x type-env)
         (cond ((null x) type-env)
-              (t (inference-while1 (cdr x) (inference (car x) type-env)))))
+              (t
+               (let ((new-env (inference (car x) type-env)))
+                  (cond ((not (eq new-env 'no)) (inference-while1 (cdr x) new-env))
+                        (t (warning "while mismatch" (car x))
+                           (inference-while1 (cdr x) type-env)))))))
 
     (defun inference-function (x type-env)
         (let ((new-env (unify (car (cdr x)) (class <symbol>) type-env)))

@@ -208,7 +208,8 @@ defgeneric compile
     (defglobal function-arg nil)
     (defglobal generic-name-arg nil)
     (defglobal catch-block-tag nil)
-    ;; when function has catch, block or unwind-protect, variables are volatile.
+    ;; when function has catch, block, unwind-protect or ignore-errors,
+    ;; variables are volatile.
     ;; because longjmp may lose the value changed by setq.
     (defglobal volatile-enable nil)
     ;; clean-up forms of unwind-protect under compilation.
@@ -741,6 +742,8 @@ defgeneric compile
                (comp-throw stream x env args tail name global test clos))
               ((and (consp x) (eq (car x) 'unwind-protect))
                (comp-unwind-protect stream x env args tail name global test clos))
+              ((and (consp x) (eq (car x) 'ignore-errors))
+               (comp-ignore-errors stream x env args tail name global test clos))
               ((and (consp x) (eq (car x) 'setf))
                (comp-setf stream x env args tail name global test clos))
               ((and (consp x) (eq (car x) 'dynamic))
@@ -1040,10 +1043,10 @@ defgeneric compile
     (defun volatile-double ()
         (if volatile-enable "volatile double" "double"))
 
-    ;; catch, block and unwind-protect use setjmp
+    ;; catch, block, unwind-protect and ignore-errors use setjmp
     (defun has-exit-p (x)
         (cond ((null x) nil)
-              ((symbolp x) (if (member x '(catch block unwind-protect)) t nil))
+              ((symbolp x) (if (member x '(catch block unwind-protect ignore-errors)) t nil))
               ((atom x) nil)
               ((has-exit-p (car x)) t)
               (t (has-exit-p (cdr x)))))
@@ -3368,6 +3371,22 @@ defgeneric compile
            (comp-cleanup stream (cdr (cdr x)) env args name global test clos)
            (format stream "if(uwret != 0){catch_arg=uwcatch;block_arg=uwblock;Fcunwindgo(&uwjump);}~%")
            (format stream "res;})")))
+
+    ;; when an error occurs, ignore_jump() in link.c comes to setjmp(ig.buf).
+    ;; a nonlocal exit passes setjmp(ig.unwind), like unwind-protect.
+    (defun comp-ignore-errors (stream x env args tail name global test clos)
+        (format stream "({int res=NIL,savelp=Fgetshelterpt(th);~%")
+        (gen-save-tag-count stream)
+        (format stream "struct ignore_frame ig;struct cunwind_jump igjump;~%")
+        (format stream "Fignorepush(&ig,th);~%")
+        (format stream "if(setjmp(ig.unwind) != 0){Fignorepop(&ig);Fcunwindpending(&igjump);Fcunwindgo(&igjump);}~%")
+        (format stream "if(setjmp(ig.buf) == 0){~%")
+        (comp-progn1 stream (cdr x) env args nil name global test clos)
+        (format stream ";}~%else{Fsetshelterpt(savelp,th);~%")
+        (gen-restore-tag-count stream)
+        (format stream "Fignorerestore(&ig);res=NIL;}~%")
+        (format stream "Fignorepop(&ig);~%")
+        (format stream "res;})"))
 
     ;; the value of clean-up forms is not used
     (defun comp-cleanup (stream x env args name global test clos)

@@ -140,6 +140,23 @@ static inline int Fsetshelterpt(int x, int y)
     return f2[SETSHELTERPT_IDX] (x, y);
 }
 
+/* ignore-errors */
+static inline int Fignorepush(struct ignore_frame *x, int th)
+{
+    x->th = th;
+    return f3[IGNOREPUSH_IDX] ((char *) x);
+}
+
+static inline int Fignorepop(struct ignore_frame *x)
+{
+    return f3[IGNOREPOP_IDX] ((char *) x);
+}
+
+static inline int Fignorerestore(struct ignore_frame *x)
+{
+    return f3[IGNORERESTORE_IDX] ((char *) x);
+}
+
 static inline int Fgetcunwindpt(void)
 {
     return f0[GETCUNWINDPT_IDX] ();

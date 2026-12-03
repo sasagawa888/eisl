@@ -1653,7 +1653,7 @@ int program;
 
 int f_try(int arglist, int th)
 {
-    int arg1, arg2, arg3, arg4, pos, c, bit, i, res, save1, save2, ret;
+    int arg1, arg2, arg3, arg4, pos, c, bit, i, res, save1, save2;
     char str[STRSIZE];
 
     arg1 = car(arglist);	//time 
@@ -1704,15 +1704,7 @@ int f_try(int arglist, int th)
     save2 = output_stream;
 
     if (arg1 == make_sym("NO-TIME-LIMIT")) {
-	ignore_flag = true;
-	error_cunwind = get_cunwind_pt();
-	ret = setjmp(error_buf);
-	if (ret == 0) {
-	    res = eval(arg2, 0);
-	} else if (ret == 1) {
-	    res = UNDEF;
-	}
-	ignore_flag = false;
+	res = ignore_eval(eval, arg2, 0, UNDEF);
 	if (res == UNDEF)
 	    res = make_sym("FAILSE");
 	else if (res == FEND)
@@ -1721,15 +1713,7 @@ int f_try(int arglist, int th)
 	try_timer = getETime() + (double) GET_INT(arg1) * 0.000001;
 	try_res = NIL;
 	try_flag = true;
-	ignore_flag = true;
-	error_cunwind = get_cunwind_pt();
-	ret = setjmp(error_buf);
-	if (ret == 0) {
-	    res = eval(arg2, th);
-	} else if (ret == 1) {
-	    res = UNDEF;
-	}
-	ignore_flag = false;
+	res = ignore_eval(eval, arg2, th, UNDEF);
 	try_flag = false;
 	if (res == UNDEF) {
 	    res =
@@ -1757,9 +1741,14 @@ int f_try(int arglist, int th)
 }
 
 
+static int sread_exp(int x __unused, int th __unused)
+{
+    return (sread());
+}
+
 int f_read_exp(int arglist, int th)
 {
-    int res, save, ret;
+    int res, save;
 
     if (!nullp(arglist))
 	error(ILLEGAL_ARGS, "read-exp", arglist, th);
@@ -1767,16 +1756,7 @@ int f_read_exp(int arglist, int th)
 
     save = input_stream;
     input_stream = program;
-    ignore_flag = true;
-    res = NIL;
-    error_cunwind = get_cunwind_pt();
-    ret = setjmp(error_buf);
-    if (ret == 0) {
-	res = sread();
-    } else if (ret == 1) {
-	res = UNDEF;
-    }
-    ignore_flag = false;
+    res = ignore_eval(sread_exp, NIL, th, UNDEF);
     input_stream = save;
 
     return (res);

@@ -195,6 +195,9 @@ void dynamic_link(int x)
     init_f3(CUNWINDSTART_IDX, cunwind_start);
     init_f3(CUNWINDGO_IDX, cunwind_go);
     init_f3(CUNWINDPENDING_IDX, cunwind_pending);
+    init_f3(IGNOREPUSH_IDX, ignore_push);
+    init_f3(IGNOREPOP_IDX, ignore_pop);
+    init_f3(IGNORERESTORE_IDX, ignore_restore);
 
     /* argument-1 long long int type */
     init_f4(GETLONG_IDX, get_long);
@@ -380,6 +383,85 @@ void cunwind_longjmp(jmp_buf target, int limit)
     jump.limit = limit;
     memcpy(&jump.target, target, sizeof(jmp_buf));
     cunwind_start((char *) &jump);
+}
+
+/* ignore-errors of interpreter and compiled code.
+ * Running ones are linked from ignore_top. An error goes to the newest one,
+ * after the clean-ups inside it (ignore_jump). A nonlocal exit through it
+ * passes its unwind buffer and unlinks it, like unwind-protect.
+ * The caller does setjmp(p->unwind) and setjmp(p->buf) after ignore_push().
+ */
+static _Thread_local struct ignore_frame *ignore_top = NULL;
+
+int ignore_push(char *x)
+{
+    struct ignore_frame *p = (struct ignore_frame *) x;
+    const int th = p->th;
+    const int state[IGNORE_SAVE] =
+	{ ep[th], sp[th], ap[th], lp[th], dp[th], block_pt, catch_pt, cp,
+	unwind_pt, unwind_nest, error_handler, input_stream, output_stream
+    };
+
+    memcpy(p->save, state, sizeof(state));
+    p->prev = ignore_top;
+    p->limit = cunwind_pt;
+    cunwind_push((char *) &p->unwind);
+    ignore_top = p;
+    return (T);
+}
+
+int ignore_pop(char *x)
+{
+    struct ignore_frame *p = (struct ignore_frame *) x;
+
+    ignore_top = p->prev;
+    cunwind_pt = p->limit;
+    return (T);
+}
+
+/* after an error, restore the state at the start */
+int ignore_restore(char *x)
+{
+    struct ignore_frame *p = (struct ignore_frame *) x;
+    const int th = p->th;
+
+    ep[th] = p->save[0];
+    sp[th] = p->save[1];
+    ap[th] = p->save[2];
+    lp[th] = p->save[3];
+    dp[th] = p->save[4];
+    block_pt = p->save[5];
+    catch_pt = p->save[6];
+    cp = p->save[7];
+    unwind_pt = p->save[8];
+    unwind_nest = p->save[9];
+    error_handler = p->save[10];
+    input_stream = p->save[11];
+    output_stream = p->save[12];
+    error_flag = false;
+    return (T);
+}
+
+void ignore_reset(void)
+{
+    ignore_top = NULL;
+}
+
+/* when an error occurs, go to the newest ignore-errors if it exists */
+void ignore_jump(void)
+{
+    struct ignore_frame *p = ignore_top;
+
+    if (p == NULL)
+	return;
+    handling_resource_err = false;
+    /* clean-ups of interpreter's unwind-protect */
+    while (unwind_pt > p->save[8]) {
+	unwind_pt--;
+	apply(unwind_buf[unwind_pt], NIL, p->th);
+    }
+    /* clean-ups of compiled unwind-protect, and then p->buf */
+    cunwind_longjmp(p->buf, p->limit + 1);
 }
 
 

@@ -148,7 +148,6 @@ int genint = 1;			/* integer of gensym */
 /* flag */
 bool gbc_flag = false;		/* false=GC not display ,true= do display. */
 bool simp_flag = true;		/* true=simplify, false=Not for bignum */
-bool ignore_flag = false;	/* false=normal,true=ignore error */
 bool open_flag = false;		/* false=normal,true=now loading */
 bool top_flag = true;		/* true=top-level,false=not-top-level */
 bool redef_flag = false;	/* true=redefine-class,false=not-redefine */
@@ -188,7 +187,6 @@ int big_pt0 = 0;		/* pointer of free area of bigcell */
 jmp_buf block_buf[CTRLSTK];
 jmp_buf catch_buf[CTRLSTK];
 jmp_buf cont_buf;
-jmp_buf error_buf;
 jmp_buf repl_buf;
 jmp_buf thread_buf;
 jmp_buf process_buf;
@@ -608,6 +606,7 @@ void init_pointer(void)
     catch_pt = 0;
     unwind_pt = 0;
     set_cunwind_pt(0);
+    ignore_reset();
     error_handler = NIL;
     top_flag = true;
     start_flag = true;

@@ -635,11 +635,7 @@ int signal_condition(int x, int y, int th)
 	    error(MALLOC_OVERF, "signal-condition", NIL, th);
 	}
     }
-    if (ignore_flag) {
-	block_pt = 0;
-	handling_resource_err = false;
-	cunwind_longjmp(error_buf, error_cunwind);
-    }
+    ignore_jump();
     if (parallel_flag) {
 	handling_resource_err = false;
 	signal_condition_x = x;

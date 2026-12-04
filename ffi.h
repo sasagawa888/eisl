@@ -14,6 +14,17 @@ struct cunwind_jump {
     int block_arg;
     jmp_buf target;		/* copied, because clean-up may reuse the buffer */
 };
+
+/* running ignore-errors. see ignore_push() */
+#define IGNORE_SAVE 13
+struct ignore_frame {
+    jmp_buf buf;		/* an error comes here */
+    jmp_buf unwind;		/* a nonlocal exit passes here */
+    struct ignore_frame *prev;
+    int th;
+    int limit;			/* clean-ups of compiled code at the start */
+    int save[IGNORE_SAVE];	/* state of the interpreter at the start */
+};
 static const int NIL = 0;
 static const int T = 2;
 static const int SMALL_INT_MAX = 1000000000;
@@ -91,6 +102,7 @@ enum { CONS_IDX, NTH_IDX, SETCAR_IDX, SETCDR_IDX,
 enum { MAKESTR_IDX, MAKESYM_IDX, MAKECHAR_IDX, MAKESTRFLT_IDX,
     MAKEBIG_IDX, MAKESTRLONG_IDX, MAKEFASTSTRLONG_IDX,
     CUNWINDPUSH_IDX, CUNWINDSTART_IDX, CUNWINDGO_IDX, CUNWINDPENDING_IDX,
+    IGNOREPUSH_IDX, IGNOREPOP_IDX, IGNORERESTORE_IDX,
     NUM_FN3S
 };
 enum { GETLONG_IDX, NUM_FN4S };

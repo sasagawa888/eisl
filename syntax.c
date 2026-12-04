@@ -1923,24 +1923,38 @@ int f_defmethod(int arglist, int th)
     return (arg1);
 }
 
-int error_cunwind = 0;		/* clean-ups at ignore-errors */
 int cont_cunwind = 0;		/* clean-ups at signal-condition */
+
+/* fn(x, th) under ignore-errors. when an error occurs, return fail */
+int ignore_eval(int (*fn)(int, int), int x, int th, int fail)
+{
+    volatile int res = fail;
+    struct ignore_frame frame;
+    struct cunwind_jump jump;
+
+    frame.th = th;
+    ignore_push((char *) &frame);
+    if (setjmp(frame.unwind) != 0) {
+	/* a nonlocal exit passes through */
+	ignore_pop((char *) &frame);
+	cunwind_pending((char *) &jump);
+	cunwind_go((char *) &jump);
+    }
+    if (setjmp(frame.buf) == 0)
+	res = fn(x, th);
+    else
+	ignore_restore((char *) &frame);
+    ignore_pop((char *) &frame);
+    return (res);
+}
 
 int f_ignore_errors(int arglist, int th)
 {
-    volatile int res, save1, save2, ret;
+    int res, save1, save2;
 
-    error_cunwind = get_cunwind_pt();
-    ignore_flag = true;
     save1 = input_stream;
     save2 = output_stream;
-    ret = setjmp(error_buf);
-    if (ret == 0) {
-	res = f_progn(arglist, th);
-    } else if (ret == 1) {
-	res = NIL;
-    }
-    ignore_flag = false;
+    res = ignore_eval(f_progn, arglist, th, NIL);
     try_flag = false;
     input_stream = save1;
     output_stream = save2;

@@ -162,7 +162,6 @@ bool greeting_flag = true;	/* for greeting */
 bool script_flag = false;	/* for -s option */
 bool handling_resource_err = false;	/* stop infinite recursion */
 bool looking_for_shebang = false;	/* skip over #! */
-bool multiple_call_next_method;	/* method body has multiple (call-next-method) */
 bool error_flag = false;	/* invoked error? */
 bool parallel_flag = false;	/* while executing parallel */
 bool parallel_exit_flag = false;	/* To exit parallel threads */
@@ -2161,7 +2160,7 @@ int apply(int func, int args, int th)
 
     case GENERIC:
 	{
-	    int save1, save2, save3;
+	    int save1, save2, save3, val;
 	    if (GET_OPT(func) >= 0) {
 		if (length(args) != (int) GET_OPT(func))
 		    error(WRONG_ARGS, GET_NAME(func), args, th);
@@ -2210,14 +2209,17 @@ int apply(int func, int args, int th)
 			}
 			varlist = genlamlis_to_lamlis(varlist);
 			body = cdr(GET_CAR(car(next_method)));
-			multiple_call_next_method =
-			    has_multiple_call_next_method_p(body);
+			val = NIL;
 			bind_arg(varlist, args, th);
 			while (!nullp(body)) {
-			    res = eval(car(body), th);
+			    val = eval(car(body), th);
 			    body = cdr(body);
 			}
 			unbind(th);
+			/* values of before & after are not used */
+			if (GET_OPT(car(next_method)) == PRIMARY
+			    || GET_OPT(car(next_method)) == AROUND)
+			    res = val;
 		    }
 		    if (GET_OPT(car(next_method)) == AROUND) {
 			goto exit;

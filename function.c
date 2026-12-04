@@ -4724,7 +4724,10 @@ int f_next_method_p(int arglist, int th)
 	int varlist;
 
 	varlist = car(GET_CAR(car(method)));
-	if (adaptp(varlist, generic_vars)) {
+	/* next of primary is only primary */
+	if ((GET_OPT(car(next_method)) != PRIMARY
+	     || GET_OPT(car(method)) == PRIMARY)
+	    && adaptp(varlist, generic_vars)) {
 	    return (T);
 	}
 	method = cdr(method);
@@ -4734,7 +4737,7 @@ int f_next_method_p(int arglist, int th)
 
 int f_call_next_method(int arglist, int th)
 {
-    int varlist, body, res, pexist = 0, qexist = 0, caller, save1, save2;
+    int varlist, body, res, val, opt, exist = 0, pexist = 0, caller, save;
 
     if (generic_func == NIL)
 	error(UNDEF_FUN, "call-next-method", NIL, th);
@@ -4743,86 +4746,54 @@ int f_call_next_method(int arglist, int th)
     if (nullp(cdr(next_method)))
 	error(IMPROPER_ARGS, "call-next-method",
 	      GET_CAR(car(next_method)), th);
-    if (GET_OPT(car(next_method)) != AROUND
-	&& GET_OPT(car(next_method)) != PRIMARY) {
+    caller = GET_OPT(car(next_method));
+    if (caller != AROUND && caller != PRIMARY) {
 	error(IMPROPER_ARGS, "call-next-method",
 	      GET_CAR(car(next_method)), th);
     }
 
     res = NIL;
-    varlist = NIL;
-    save1 = next_method;
-    caller = car(next_method);
-    next_method = cdr(next_method);
-    if (GET_OPT(caller) == PRIMARY) {
-	pexist = 1;
-	while (!nullp(next_method)) {
-	    varlist = car(GET_CAR(car(next_method)));
-	    /* match(x,y) if sameclass or subclass return 1 else 0 */
-	    if (adaptp(varlist, generic_vars)) {
-		varlist = genlamlis_to_lamlis(varlist);
-		body = cdr(GET_CAR(car(next_method)));
-		bind_arg(varlist, generic_vars, th);
-		while (!nullp(body)) {
-		    res = eval(car(body), th);
-		    body = cdr(body);
-		}
-		unbind(th);
-		goto exit;
-	    }
-	    next_method = cdr(next_method);
-	}
-    } else {
-	while (!nullp(next_method)) {
-	    varlist = car(GET_CAR(car(next_method)));
-	    /* match(x,y) if sameclass or subclass return 1 else 0 */
-	    if (adaptp(varlist, generic_vars)) {
-		if (GET_OPT(car(next_method)) == AROUND
-		    || GET_OPT(car(next_method)) == BEFORE
-		    || GET_OPT(car(next_method)) == AFTER) {
-		    qexist = 1;
-		}
-		if (GET_OPT(car(next_method)) == PRIMARY) {
-		    pexist = 1;
-		}
-		/* if only qualifier or sameclass-primary, eval method */
-		if ((GET_OPT(car(next_method)) == AROUND
-		     || GET_OPT(car(next_method)) == BEFORE
-		     || GET_OPT(car(next_method)) == AFTER)
-		    || GET_OPT(car(next_method)) == PRIMARY) {
-		    varlist = genlamlis_to_lamlis(varlist);
-		    body = cdr(GET_CAR(car(next_method)));
-		    save2 = multiple_call_next_method;
-		    multiple_call_next_method =
-			has_multiple_call_next_method_p(body);
-		    bind_arg(varlist, generic_vars, th);
-		    while (!nullp(body)) {
-			res = eval(car(body), th);
-			body = cdr(body);
-		    }
-		    multiple_call_next_method = save2;
-		    unbind(th);
-		}
-		if (GET_OPT(car(next_method)) == AROUND) {
-		    goto exit;
-		}
-	    }
-	    next_method = cdr(next_method);
-	}
-      exit:
-	if (pexist == 0 && qexist == 0)
-	    error(NOT_EXIST_METHOD, "call-next-method", generic_vars, th);
+    save = next_method;
+    for (next_method = cdr(next_method); !nullp(next_method);
+	 next_method = cdr(next_method)) {
+	opt = GET_OPT(car(next_method));
+	varlist = car(GET_CAR(car(next_method)));
+	/* adaptp(x,y) if sameclass or subclass return 1 else 0 */
+	if (!adaptp(varlist, generic_vars))
+	    continue;
+	/* next of primary is only primary. primary is executed only once */
+	if (opt != PRIMARY && caller == PRIMARY)
+	    continue;
+	if (opt == PRIMARY && pexist)
+	    continue;
 
-	if (multiple_call_next_method) {
-	    next_method = save1;
+	exist = 1;
+	if (opt == PRIMARY)
+	    pexist = 1;
+	varlist = genlamlis_to_lamlis(varlist);
+	body = cdr(GET_CAR(car(next_method)));
+	val = NIL;
+	bind_arg(varlist, generic_vars, th);
+	while (!nullp(body)) {
+	    val = eval(car(body), th);
+	    body = cdr(body);
 	}
-
-
-	return (res);
+	unbind(th);
+	/* values of before & after are not used */
+	if (opt == PRIMARY || opt == AROUND)
+	    res = val;
+	if (opt == AROUND || caller == PRIMARY)
+	    break;
     }
-    return (NIL);
+    next_method = save;
+    if (!exist) {
+	if (caller == PRIMARY)
+	    error(IMPROPER_ARGS, "call-next-method",
+		  GET_CAR(car(next_method)), th);
+	error(NOT_EXIST_METHOD, "call-next-method", generic_vars, th);
+    }
+    return (res);
 }
-
 
 
 /* condition */

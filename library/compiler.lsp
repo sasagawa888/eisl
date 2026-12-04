@@ -1195,7 +1195,7 @@ defgeneric compile
             (format code2 (convert (conv-name name) <string>))
             (gen-arg2 code2 args)
             (format code2 "{~%")
-            (format code2 "int res=20000000;~%")
+            (format code2 "int res=20000000,gst=0;~%")
             (gen-shelterpush code2 args)
             (gen-arg2-copy code2 args)
             (gen-checkgc)
@@ -1211,8 +1211,7 @@ defgeneric compile
         (setq rest-method nil)
         (setq method-args nil)
         (setq generic-args nil)
-        (setq caller-priority nil)
-        (setq multiple-call-next-method nil))
+        (setq caller-priority nil))
 
     
 
@@ -1239,7 +1238,7 @@ defgeneric compile
 
     ;; x is methods 
     (defun comp-defgeneric-body (x)
-        (cond ((null x) (setq multiple-call-next-method nil))
+        (cond ((null x) t)
               (t (let* ((varbody (eisl-get-method-body (car x)))
                         (varlis (alpha-conv-varlis (car varbody) generic-args))
                         (body
@@ -1249,9 +1248,8 @@ defgeneric compile
                      (setq method-args varlis)
                      (setq rest-method x)
                      (setq caller-priority priority)
-                     (setq multiple-call-next-method
-                           (has-multiple-call-next-method-p body))
                      (format code2 "if(")
+                     (gen-method-guard code2 priority)
                      (cond ((= priority primary)
                             (comp-defgeneric-primary-cond varlis
                                                           code2
@@ -1273,7 +1271,9 @@ defgeneric compile
                                                             nil
                                                             nil)))
                      (format code2 ")~%{")
+                     (gen-method-start code2 priority)
                      (comp-defgeneric-body1 body (varlis-to-lambda-args varlis))
+                     (gen-method-end code2 priority)
                      (cond ((or (= priority around)
                                 (and (= priority primary)
                                      (not (has-after-qualifier-p (cdr x)))))
@@ -1281,6 +1281,24 @@ defgeneric compile
                             (format code2 "return(res);")))
                      (format code2 "}~%"))
                  (comp-defgeneric-body (cdr x)))))
+
+    ;; gst is status of executed methods in the C function
+    ;; 0 not yet, 1 primary was executed, 2 around was executed
+    ;; primary is executed only once. around executes the rest by itself.
+    (defun gen-method-guard (stream priority)
+        (if (= priority after)
+            (format stream "gst!=2 && ")
+            (format stream "gst==0 && ")))
+
+    ;; values of before & after are not used
+    (defun gen-method-start (stream priority)
+        (cond ((= priority primary) (format stream "gst=1;~%"))
+              ((= priority around) (format stream "gst=2;~%"))
+              (t (format stream "if(res==20000000) res=NIL;{int res;~%"))))
+
+    (defun gen-method-end (stream priority)
+        (if (or (= priority befor) (= priority after))
+            (format stream "}~%")))
 
     ;;x is the method bodies
     (defun comp-defgeneric-body1 (x env)
@@ -1300,47 +1318,8 @@ defgeneric compile
                        t
                        (has-after-qualifier-p (cdr next-method)))))))
 
-    (defun has-multiple-call-next-method-p (x)
-        (let ((count 0)
-              (ls x) )
-           (block call
-              (while (not (null ls))
-                 (if (has-multiple-call-next-method-p1 (car ls))
-                     (setq count (+ count 1)))
-                 (if (has-multiple-call-next-method-p2 (car ls))
-                     (return-from call t))
-                 (setq ls (cdr ls)))
-              (if (>= count 2)
-                  t
-                  nil))))
-
-    (defun has-multiple-call-next-method-p1 (x)
-        (cond ((null x) nil)
-              ((and (symbolp x) (eq x 'call-next-method)) t)
-              ((atom x) nil)
-              ((or (has-multiple-call-next-method-p1 (car x))
-                   (has-multiple-call-next-method-p1 (cdr x)))
-               t)
-              (t nil)))
-
-    ;;e.g. (list (call-next-method) (call-next-method))
-    (defun has-multiple-call-next-method-p2 (x)
-        (cond ((atom x) nil)
-              (t
-               (let ((count 0)
-                     (ls x) )
-                  (while (not (null ls))
-                     (if (has-multiple-call-next-method-p1 (car ls))
-                         (setq count (+ count 1)))
-                     (setq ls (cdr ls)))
-                  (if (>= count 2)
-                      t
-                      nil)))))
-
-    
-
     (defun comp-call-next-method (stream env args tail name global test clos)
-        (format stream "({int res;")
+        (format stream "({int res=20000000,gst=0;")
         (let ((save1 rest-method)
               (save2 caller-priority) )
            (if (not (null rest-method))
@@ -1348,9 +1327,9 @@ defgeneric compile
            (comp-call-next-method-set-original-argument stream env args tail name global test clos)
            (comp-call-next-method1 stream env args tail name global test clos)
            (comp-call-next-method-restore-argument stream env args tail name global test clos)
+           (format stream "if(res==20000000) FILOSerror(Fmakesym(\"CALL-NEXT-METHOD\"),NIL);~%")
            (format stream "res;})~%")
-           (if multiple-call-next-method
-               (setq rest-method save1))
+           (setq rest-method save1)
            (setq caller-priority save2)))
 
     ;;when (call-next-method) call, argument must be original parameter
@@ -1378,7 +1357,6 @@ defgeneric compile
     (defglobal method-args nil)
     (defglobal generic-args nil)
     (defglobal caller-priority nil)
-    (defglobal multiple-call-next-method nil)
     (defun comp-call-next-method1 (stream env args tail name global test clos)
         (cond ((null rest-method) t)
               (t
@@ -1389,47 +1367,56 @@ defgeneric compile
                                          (method-varlis-to-substlist (car varbody) generic-args)))
                       (priority (eisl-get-method-priority (car rest-method)))
                       (save caller-priority) )
+                   ;; next of primary is only primary.
                    ;; if parameter of next-method is subclass of method-args, ignore this next-method 
-                   (cond ((not (eisl-superp-for-compiler varlis method-args))
+                   (cond ((and (= caller-priority primary)
+                               (or (/= priority primary)
+                                   (not (eisl-superp-for-compiler varlis method-args))))
                           (setq rest-method (cdr rest-method))
                           (comp-call-next-method1 stream env args tail name global test clos))
-                         (t (setq caller-priority priority)
-                            (format stream "if(")
-                            (comp-defgeneric-qualifier-cond
-                             varlis
-                             stream
-                             env
-                             args
-                             tail
-                             name
-                             global
-                             test
-                             clos)
-                            (format stream ")~%{")
-                            (comp-call-next-method2 body
-                                                    (varlis-to-lambda-args varlis)
-                                                    stream
-                                                    env
-                                                    args
-                                                    tail
-                                                    name
-                                                    global
-                                                    test
-                                                    clos)
-                            (format stream "};~%")
-                            (setq caller-priority save)
-                            ;; if next-method is primary then end, else generate rest-methods
-                            (if (and (= caller-priority around) (not (null rest-method)))
-                                (progn (setq rest-method (cdr rest-method))
-                                       (comp-call-next-method1
-                                        stream
-                                        env
-                                        args
-                                        tail
-                                        name
-                                        global
-                                        test
-                                        clos)))))))))
+                         (t (let ((save-args method-args))
+                               (format stream "if(")
+                               (gen-method-guard stream priority)
+                               (comp-defgeneric-qualifier-cond
+                                varlis
+                                stream
+                                env
+                                args
+                                tail
+                                name
+                                global
+                                test
+                                clos)
+                               (format stream ")~%{")
+                               (gen-method-start stream priority)
+                               (setq caller-priority priority)
+                               (setq method-args varlis)
+                               (comp-call-next-method2 body
+                                                       (varlis-to-lambda-args varlis)
+                                                       stream
+                                                       env
+                                                       args
+                                                       nil
+                                                       name
+                                                       global
+                                                       test
+                                                       clos)
+                               (setq method-args save-args)
+                               (setq caller-priority save)
+                               (gen-method-end stream priority)
+                               (format stream "};~%")
+                               ;; if caller is around, generate rest-methods
+                               (cond ((= caller-priority around)
+                                      (setq rest-method (cdr rest-method))
+                                      (comp-call-next-method1
+                                       stream
+                                       env
+                                       args
+                                       tail
+                                       name
+                                       global
+                                       test
+                                       clos))))))))))
 
     (defun comp-call-next-method2 (body para stream env args tail name global test clos)
         (cond ((null body) t)
@@ -1465,8 +1452,10 @@ defgeneric compile
         (cond ((null next-method) nil)
               (t
                (let* ((varbody (eisl-get-method-body (car next-method)))
-                      (varlis (alpha-conv-varlis (car varbody) generic-args)) )
-                   (if (eisl-superp-for-compiler varlis method-args)
+                      (varlis (alpha-conv-varlis (car varbody) generic-args))
+                      (priority (eisl-get-method-priority (car next-method))) )
+                   (if (and (or (/= caller-priority primary) (= priority primary))
+                            (eisl-superp-for-compiler varlis method-args))
                        t
                        (comp-next-method-p1 (cdr next-method)))))))
 

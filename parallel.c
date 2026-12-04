@@ -68,6 +68,7 @@ void *parallel(void *arg)
 	    goto exit;
 
 	ep[num] = ep[0];
+	set_cunwind_pt(0);
 	ret = setjmp(thread_buf);
 	if (ret == 0) {
 	    para_output[num] = eval(para_input[num], num);

@@ -1705,6 +1705,7 @@ int f_try(int arglist, int th)
 
     if (arg1 == make_sym("NO-TIME-LIMIT")) {
 	ignore_flag = true;
+	error_cunwind = get_cunwind_pt();
 	ret = setjmp(error_buf);
 	if (ret == 0) {
 	    res = eval(arg2, 0);
@@ -1721,6 +1722,7 @@ int f_try(int arglist, int th)
 	try_res = NIL;
 	try_flag = true;
 	ignore_flag = true;
+	error_cunwind = get_cunwind_pt();
 	ret = setjmp(error_buf);
 	if (ret == 0) {
 	    res = eval(arg2, th);
@@ -1767,6 +1769,7 @@ int f_read_exp(int arglist, int th)
     input_stream = program;
     ignore_flag = true;
     res = NIL;
+    error_cunwind = get_cunwind_pt();
     ret = setjmp(error_buf);
     if (ret == 0) {
 	res = sread();

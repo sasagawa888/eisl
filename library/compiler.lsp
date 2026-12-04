@@ -208,11 +208,13 @@ defgeneric compile
     (defglobal function-arg nil)
     (defglobal generic-name-arg nil)
     (defglobal catch-block-tag nil)
-    ;; when function has catch or block, variables are volatile.
+    ;; when function has catch, block or unwind-protect, variables are volatile.
     ;; because longjmp may lose the value changed by setq.
     (defglobal volatile-enable nil)
+    ;; clean-up forms of unwind-protect under compilation.
+    ;; tagbody-cleanup is the value of unwind-cleanup when it enters tagbody.
     (defglobal unwind-cleanup nil)
-    (defglobal unwind-nest 0)
+    (defglobal tagbody-cleanup nil)
     (defglobal file-name-and-ext nil)
     (defglobal lambda-count 0)
     (defglobal lambda-nest 0)
@@ -381,9 +383,7 @@ defgeneric compile
                        (find-catch-block-tag (macroexpand-all sexp))
                        (find-user-class sexp))))
            (close instream)
-           (setq instream nil)
-           (mapc (lambda (x) (remove-property x 'unwind-nest))
-                 catch-block-tag)))
+           (setq instream nil)))
 
     (defun module-check (x)
         (for ((name (car (cdr x)))
@@ -503,9 +503,7 @@ defgeneric compile
                   (setq optimize-enable nil))
               (compile sexp))
            (close instream)
-           (setq instream nil))
-        (mapc (lambda (x) (remove-property x 'unwind-nest))
-              catch-block-tag))
+           (setq instream nil)))
 
     (defun count-args (ls)
         (cond ((null ls) 0)
@@ -813,6 +811,8 @@ defgeneric compile
         (setq generic-name-arg nil)
         (setq catch-block-tag nil)
         (setq volatile-enable nil)
+        (setq unwind-cleanup nil)
+        (setq tagbody-cleanup nil)
         (setq user-class nil)
         (setq c-lang-option "")
         (setq code0 (open-output-file (string-append fname "0" ext)))
@@ -834,7 +834,7 @@ defgeneric compile
         (for ((tag catch-block-tag (cdr tag)))
              ((null tag)
               t )
-             (format code0 "jmp_buf c_~A[50];~%" (conv-name (car tag)))))
+             (format code0 "jmp_buf c_~A[50];int cuw_~A[50];~%" (conv-name (car tag)) (conv-name (car tag)))))
 
     (defun finalize (fname ext)
         (format code0 "#include \"~A\"~%" (string-append fname "1" ext))
@@ -1040,10 +1040,10 @@ defgeneric compile
     (defun volatile-double ()
         (if volatile-enable "volatile double" "double"))
 
-    ;; catch and block use setjmp
+    ;; catch, block and unwind-protect use setjmp
     (defun has-exit-p (x)
         (cond ((null x) nil)
-              ((symbolp x) (if (member x '(catch block)) t nil))
+              ((symbolp x) (if (member x '(catch block unwind-protect)) t nil))
               ((atom x) nil)
               ((has-exit-p (car x)) t)
               (t (has-exit-p (cdr x)))))
@@ -3147,7 +3147,10 @@ defgeneric compile
         (format stream "({")
         (format stream (convert (conv-name (elt x 1)) <string>))
         (format stream ":~%")
-        (comp-tagbody1 stream (cdr (cdr x)) env args tail name global test clos)
+        (let ((save tagbody-cleanup))
+           (setq tagbody-cleanup unwind-cleanup)
+           (comp-tagbody1 stream (cdr (cdr x)) env args tail name global test clos)
+           (setq tagbody-cleanup save))
         (format stream "res;})~%"))
 
     (defun comp-tagbody1 (stream x env args tail name global test clos)
@@ -3168,9 +3171,21 @@ defgeneric compile
 
     (defun comp-go (stream x env args tail name global test clos)
         (unless (symbolp (elt x 1)) (error* "go: not symbol" (elt x 1)))
+        (format stream "({int res;~%")
+        (comp-go-cleanup stream env args name global test clos)
         (format stream "goto ")
         (format stream (convert (conv-name (elt x 1)) <string>))
-        (format stream ";~%"))
+        (format stream ";res;})~%"))
+
+    ;; when go exits from unwind-protect, execute clean-up before.
+    (defun comp-go-cleanup (stream env args name global test clos)
+        (let ((save unwind-cleanup))
+           (while (not (or (null unwind-cleanup) (eq unwind-cleanup tagbody-cleanup)))
+              (let ((cleanup (car unwind-cleanup)))
+                 (setq unwind-cleanup (cdr unwind-cleanup))
+                 (format stream "Fsetcunwindpt(Fgetcunwindpt()-1);~%")
+                 (comp-cleanup stream cleanup env args name global test clos)))
+           (setq unwind-cleanup save)))
 
     (defun comp-convert (stream x env args tail name global test clos)
         (unless (symbolp (elt x 2)) (error* "convert: not symbol" x))
@@ -3236,7 +3251,6 @@ defgeneric compile
 
     (defun comp-catch (stream x env args tail name global test clos)
         (let ((tag (elt (elt x 1) 1)))
-           (set-property unwind-nest tag 'unwind-nest)
            (format stream "({int res,ret,i,savelp=Fgetshelterpt(th);~% ")
            (gen-save-tag-count stream)
            (format stream "Fset_error_flag(1);~%")
@@ -3246,6 +3260,9 @@ defgeneric compile
            (format stream "Fsetprop(Fmakesym(\"")
            (format-object stream tag nil)
            (format stream "\"),i+1);~%")
+           (format stream "cuw_")
+           (format-object stream (conv-name tag) nil)
+           (format stream "[i]=Fgetcunwindpt();~%")
            (format stream "ret=setjmp(c_")
            (format-object stream (conv-name tag) nil)
            (format stream "[i]);")
@@ -3267,19 +3284,6 @@ defgeneric compile
            (when (not (member tag catch-block-tag))
                  (error* "throw: tag not exist " tag))
            (format stream "({int res,i;~%")
-           ;; while executing unwind-protect, throw execute cleanup before.
-           (cond ((and (property tag 'unwind-nest)
-                       (/= (property tag 'unwind-nest) unwind-nest))
-                  (comp-progn1 stream
-                               (car unwind-cleanup)
-                               env
-                               args
-                               tail
-                               name
-                               global
-                               test
-                               clos)
-                  (setq unwind-cleanup (cdr unwind-cleanup))))
            (comp-progn1 stream (cdr (cdr x)) env args tail name global test clos)
            (format stream "catch_arg=res;~% ")
            (format stream "i = Fgetprop(Fmakesym(\"")
@@ -3288,9 +3292,11 @@ defgeneric compile
            (format stream "Fsetprop(Fmakesym(\"")
            (format-object stream tag nil)
            (format stream "\"),i-1);~%")
-           (format stream "longjmp(c_")
+           (format stream "Fcunwindstart(&c_")
            (format-object stream (conv-name tag) nil)
-           (format stream "[i-1],1);res;})~%")))
+           (format stream "[i-1],cuw_")
+           (format-object stream (conv-name tag) nil)
+           (format stream "[i-1]);res;})~%")))
 
     (defun comp-block (stream x env args tail name global test clos)
         (unless (symbolp (elt x 1))
@@ -3304,6 +3310,9 @@ defgeneric compile
            (format stream "Fsetprop(Fmakesym(\"")
            (format-object stream tag nil)
            (format stream "\"),i+1);~%")
+           (format stream "cuw_")
+           (format-object stream (conv-name tag) nil)
+           (format stream "[i]=Fgetcunwindpt();~%")
            (format stream "ret=setjmp(c_")
            (format-object stream (conv-name tag) nil)
            (format stream "[i]);")
@@ -3323,19 +3332,6 @@ defgeneric compile
                 (error* "return-from: not symbol" (elt x 1)))
         (let ((tag (elt x 1)))
            (format stream "({int res,i;~%")
-           ;; while executing unwind-protect, return-from execute cleanup before.
-           (cond ((and (property tag 'unwind-nest)
-                       (/= (property tag 'unwind-nest) unwind-nest))
-                  (comp-progn1 stream
-                               (car unwind-cleanup)
-                               env
-                               args
-                               tail
-                               name
-                               global
-                               test
-                               clos)
-                  (setq unwind-cleanup (cdr unwind-cleanup))))
            (comp-progn1 stream (cdr (cdr x)) env args tail name global test clos)
            (format stream "block_arg=res;~% ")
            (format stream "i = Fgetprop(Fmakesym(\"")
@@ -3344,37 +3340,40 @@ defgeneric compile
            (format stream "Fsetprop(Fmakesym(\"")
            (format-object stream tag nil)
            (format stream "\"),i-1);~%")
-           (format stream "longjmp(c_")
+           (format stream "Fcunwindstart(&c_")
            (format-object stream (conv-name tag) nil)
-           (format stream "[i-1],1);res;})~%")))
+           (format stream "[i-1],cuw_")
+           (format-object stream (conv-name tag) nil)
+           (format stream "[i-1]);res;})~%")))
 
     ;;; memo
-    ;;; if body has throw, throw execute cleanup.
-    ;;; As the result unwind-cleanup is nothing.
-    ;;; normal case unwind-nest and length of unwind-cleanup is equal.
-    ;;; when equal unwind-protect execute clean up.
-    ;;; if nested unwind-protect unwind-cleanup is following.
-    ;;; unwind-cleanup= (thunkn ... thunk2 thunk1)
+    ;;; The clean-up forms are generated once. Normal end and nonlocal exit
+    ;;; (throw, return-from and error) share it. When nonlocal exit,
+    ;;; it goes to the next clean-up or to the target after the clean-up.
     (defun comp-unwind-protect (stream x env args tail name global test clos)
-        (setq unwind-nest (+ unwind-nest 1))
+        (let ((save unwind-cleanup))
+           (format stream "({int res=NIL,uwret,uwcatch,uwblock,uwlp=Fgetshelterpt(th);~%")
+           (format stream "jmp_buf uwbuf;struct cunwind_jump uwjump;~%")
+           (format stream "Fcunwindpush(&uwbuf);~%")
+           (format stream "uwret=setjmp(uwbuf);~%")
+           (format stream "if(uwret == 0){~%")
+           (setq unwind-cleanup (cons (cdr (cdr x)) save))
+           (if (not (not-need-res-p (elt x 1)))
+               (format stream "res="))
+           (comp stream (elt x 1) env args nil name global test clos)
+           (setq unwind-cleanup save)
+           (format stream ";Fsetcunwindpt(Fgetcunwindpt()-1);}~%")
+           (format stream "else{Fcunwindpending(&uwjump);uwcatch=catch_arg;uwblock=block_arg;")
+           (format stream "Fsetshelterpt(uwlp,th);}~%")
+           (comp-cleanup stream (cdr (cdr x)) env args name global test clos)
+           (format stream "if(uwret != 0){catch_arg=uwcatch;block_arg=uwblock;Fcunwindgo(&uwjump);}~%")
+           (format stream "res;})")))
+
+    ;; the value of clean-up forms is not used
+    (defun comp-cleanup (stream x env args name global test clos)
         (format stream "({int res;~%")
-        (setq unwind-cleanup (cons (cdr (cdr x)) unwind-cleanup))
-        (format stream "res=")
-        (comp stream (elt x 1) env args tail name global test clos)
-        (cond ((= (length unwind-cleanup) unwind-nest)
-               (format stream ";")
-               (comp-progn1 stream
-                            (car unwind-cleanup)
-                            env
-                            args
-                            tail
-                            name
-                            global
-                            test
-                            clos)
-               (setq unwind-cleanup (cdr unwind-cleanup))))
-        (format stream ";res;})")
-        (setq unwind-nest (- unwind-nest 1)))
+        (comp-progn1 stream x env args nil name global test clos)
+        (format stream ";res;});~%"))
 
     (defun comp-setf (stream x env args tail name global test clos)
         (unless (= (length x) 3) (error* "setf: illegal form" x))

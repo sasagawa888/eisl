@@ -198,8 +198,8 @@ int signal_condition_x;
 int signal_condition_y;
 
 int block_tag_check[CTRLSTK];
-int block_data[CTRLSTK][3];
-int catch_data[CTRLSTK][4];	/* new data type for catch tag */
+int block_data[CTRLSTK][4];
+int catch_data[CTRLSTK][5];	/* new data type for catch tag */
 int unwind_buf[CTRLSTK];
 int block_pt;			/* index of block. following are similer */
 int catch_pt = 0;		/* catch counter */
@@ -607,6 +607,7 @@ void init_pointer(void)
     block_pt = 0;
     catch_pt = 0;
     unwind_pt = 0;
+    set_cunwind_pt(0);
     error_handler = NIL;
     top_flag = true;
     start_flag = true;

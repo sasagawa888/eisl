@@ -5046,5 +5046,6 @@ int f_continue_condition(int arglist, int th)
      *  continue-condition longjump to signal_condition. 
      */
     cont_arg = arg2;
-    longjmp(cont_buf, 1);
+    cunwind_longjmp(cont_buf, cont_cunwind);
+    return (UNDEF);
 }

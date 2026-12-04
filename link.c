@@ -84,6 +84,7 @@ void dynamic_link(int x)
     init_f0(WAIT_PARA_IDX, wait_para);
     init_f0(JUMP_TO_REPL_IDX, jump_to_repl);
     init_f0(CLEAR_CHILD_SIGNAL_IDX, clear_child_signal);
+    init_f0(GETCUNWINDPT_IDX, get_cunwind_pt);
 
     /* argument-1 type */
     init_f1(CAR_IDX, car);
@@ -119,6 +120,7 @@ void dynamic_link(int x)
     init_f1(PARGPOP_IDX, arg_pop);
     init_f1(PSHELTERPOP_IDX, shelter_pop);
     init_f1(GETSHELTERPT_IDX, get_shelter_pt);
+    init_f1(SETCUNWINDPT_IDX, set_cunwind_pt);
     init_f1(EVAL_PARA_IDX, eval_para);
     init_f1(GET_PARA_OUTPUT_IDX, get_para_output);
     init_f1(SEXP_TO_STR_IDX, sexp_to_str);
@@ -189,6 +191,10 @@ void dynamic_link(int x)
     init_f3(MAKEBIG_IDX, make_big);
     init_f3(MAKESTRLONG_IDX, (fn3) make_str_long);
     init_f3(MAKEFASTSTRLONG_IDX, (fn3) make_fast_str_long);
+    init_f3(CUNWINDPUSH_IDX, cunwind_push);
+    init_f3(CUNWINDSTART_IDX, cunwind_start);
+    init_f3(CUNWINDGO_IDX, cunwind_go);
+    init_f3(CUNWINDPENDING_IDX, cunwind_pending);
 
     /* argument-1 long long int type */
     init_f4(GETLONG_IDX, get_long);
@@ -294,6 +300,86 @@ int set_shelter_pt(int x, int th)
 {
     lp[th] = x;
     return (x);
+}
+
+/* unwind-protect of compiled code.
+ * Each running unwind-protect has its jmp_buf in cunwind_buf. A nonlocal exit
+ * (throw, return-from, error) goes to the newest unwind-protect at first.
+ * After its clean-up it goes to the next one, and goes to the target at last.
+ */
+static _Thread_local jmp_buf **cunwind_buf = NULL;
+static _Thread_local int cunwind_size = 0;
+static _Thread_local int cunwind_pt = 0;
+static _Thread_local struct cunwind_jump pending;
+
+int get_cunwind_pt(void)
+{
+    return (cunwind_pt);
+}
+
+int set_cunwind_pt(int x)
+{
+    cunwind_pt = x;
+    return (x);
+}
+
+int cunwind_push(char *buf)
+{
+    if (cunwind_pt >= cunwind_size) {
+	int size = (cunwind_size == 0) ? 256 : cunwind_size * 2;
+	jmp_buf **p = realloc(cunwind_buf, sizeof(jmp_buf *) * size);
+
+	if (p == NULL)
+	    error(MALLOC_OVERF, "unwind-protect", NIL, 0);
+	cunwind_buf = p;
+	cunwind_size = size;
+    }
+    cunwind_buf[cunwind_pt++] = (jmp_buf *) buf;
+    return (T);
+}
+
+/* go to the next unwind-protect or to the target */
+int cunwind_go(char *jump)
+{
+    memmove(&pending, jump, sizeof(pending));
+    catch_arg = pending.catch_arg;
+    block_arg = pending.block_arg;
+    if (cunwind_pt > pending.limit) {
+	cunwind_pt--;
+	longjmp(*cunwind_buf[cunwind_pt], 1);
+    }
+    cunwind_pt = pending.limit;
+    longjmp(pending.target, 1);
+    return (NIL);
+}
+
+int cunwind_start(char *jump)
+{
+    struct cunwind_jump *p = (struct cunwind_jump *) jump;
+
+    p->catch_arg = catch_arg;
+    p->block_arg = block_arg;
+    return (cunwind_go(jump));
+}
+
+int cunwind_pending(char *jump)
+{
+    memcpy(jump, &pending, sizeof(pending));
+    return (T);
+}
+
+/* longjmp for interpreter */
+void cunwind_longjmp(jmp_buf target, int limit)
+{
+    struct cunwind_jump jump;
+
+    if (cunwind_pt <= limit) {
+	cunwind_pt = limit;
+	longjmp(target, 1);
+    }
+    jump.limit = limit;
+    memcpy(&jump.target, target, sizeof(jmp_buf));
+    cunwind_start((char *) &jump);
 }
 
 

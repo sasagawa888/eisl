@@ -603,8 +603,8 @@ extern jmp_buf thread_buf;
 extern jmp_buf process_buf;
 extern jmp_buf network_buf;
 extern int block_tag_check[CTRLSTK];
-extern int block_data[CTRLSTK][3];
-extern int catch_data[CTRLSTK][4];
+extern int block_data[CTRLSTK][4];
+extern int catch_data[CTRLSTK][5];
 extern int unwind_buf[CTRLSTK];
 extern int block_pt;		// pointer for block
 extern int catch_pt;		// catch counter
@@ -1564,6 +1564,15 @@ int get_prop(int x);
 int get_opt(int x);
 int get_dynpt();
 int get_shelter_pt(int th);
+int get_cunwind_pt(void);
+int set_cunwind_pt(int x);
+int cunwind_push(char *buf);
+int cunwind_start(char *jump);
+int cunwind_go(char *jump);
+int cunwind_pending(char *jump);
+void cunwind_longjmp(jmp_buf target, int limit);
+extern int error_cunwind;
+extern int cont_cunwind;
 int set_shelter_pt(int x, int th);
 int set_dynpt(int x);
 int set_catch_symbols(int x);

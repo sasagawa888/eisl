@@ -638,7 +638,7 @@ int signal_condition(int x, int y, int th)
     if (ignore_flag) {
 	block_pt = 0;
 	handling_resource_err = false;
-	longjmp(error_buf, 1);
+	cunwind_longjmp(error_buf, error_cunwind);
     }
     if (parallel_flag) {
 	handling_resource_err = false;
@@ -691,6 +691,7 @@ int signal_condition(int x, int y, int th)
 	    error_handler1 = error_handler;
 	    error_handler = cdr(error_handler);
 	}
+	cont_cunwind = get_cunwind_pt();
 	ret = setjmp(cont_buf);
 
 	if (ret == 0) {
@@ -734,7 +735,7 @@ int signal_condition(int x, int y, int th)
 	puts("Error occurred while executing command line options.");
 	option_flag = false;
     }
-    longjmp(repl_buf, 1);
+    cunwind_longjmp(repl_buf, 0);
     return 0;
 }
 

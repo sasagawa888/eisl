@@ -3221,30 +3221,30 @@ int f_garef(int arglist, int th)
  * obj is array or vector
  * ls is index. e.g. (0 1 1)
  */
-int array_ref(int obj, int ls)
+/*
+ * row-major index. e.g. dims (2 2 3), ls (1 0 2) -> (1*2+0)*3+2
+ */
+static int array_index(int obj, int ls)
 {
     int size, index;
 
-    if (vectorp(obj)) {
-	size = list1(vector_length(obj));
-    } else {
-	size = array_length(obj);	/* e.g. #3a(((0 1 2) (3 4 5))) -> (1 2 3) */
-    }
-
+    if (vectorp(obj))
+	return (GET_INT(car(ls)));
+    size = array_length(obj);	/* e.g. #3a(((0 1 2) (3 4 5))) -> (1 2 3) */
     index = 0;
-    size = cdr(size);
     while (!nullp(ls)) {
-	if (nullp(cdr(ls)))
-	    index = index + GET_INT(car(ls));
-	else if (GET_INT(car(ls)) != 0)
-	    index = index + GET_INT(car(size)) * GET_INT(car(ls));
-	/*
-	 * else if(GET_INT(car(ls)) == 0) index = index; 
-	 */
-
+	index = index * GET_INT(car(size)) + GET_INT(car(ls));
 	size = cdr(size);
 	ls = cdr(ls);
     }
+    return (index);
+}
+
+int array_ref(int obj, int ls)
+{
+    int index;
+
+    index = array_index(obj, ls);
     return (vector_ref(obj, index));
 }
 
@@ -3284,27 +3284,9 @@ int f_set_aref(int arglist, int th)
 
 int array_set(int obj, int ls, int val)
 {
-    int size, index;
+    int index;
 
-    if (vectorp(obj)) {
-	size = list1(vector_length(obj));
-    } else {
-	size = array_length(obj);	/* e.g. #3a(((0 1 2) (3 4 5))) -> (1 2 3) */
-    }
-    index = 0;
-    size = cdr(size);
-    while (!nullp(ls)) {
-	if (nullp(cdr(ls)))
-	    index = index + GET_INT(car(ls));
-	else if (GET_INT(car(ls)) != 0)
-	    index = index + GET_INT(car(size)) * GET_INT(car(ls));
-	/*
-	 * else if(GET_INT(car(ls)) == 0) index = index; 
-	 */
-
-	size = cdr(size);
-	ls = cdr(ls);
-    }
+    index = array_index(obj, ls);
     vector_set(obj, index, val);
     return (obj);
 }

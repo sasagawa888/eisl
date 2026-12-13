@@ -992,7 +992,7 @@ int f_for(int arglist, int th)
 
 int f_block(int arglist, int th)
 {
-    int arg1, arg2, tag, ret, res, unwind;
+    int arg1, arg2, tag, ret, res, pt;
 
     arg1 = car(arglist);
     arg2 = cdr(arglist);
@@ -1019,9 +1019,9 @@ int f_block(int arglist, int th)
     block_tag_check[block_pt] =
 	find_return_from_p(macroexpand_all(arg2, th));
     /* save flag. if exist return-from 1 else -1 */
+    pt = block_pt;
     block_pt++;
-    unwind = unwind_nest;
-    ret = setjmp(block_buf[block_pt - 1]);
+    ret = setjmp(block_buf[pt]);
 
 
     if (ret == 0) {
@@ -1029,17 +1029,8 @@ int f_block(int arglist, int th)
 	block_pt--;
 	return (res);
     } else if (ret == 1) {
-	/* while executing occures block & return-from, basicaly return-from resolve clean-up.
-	 * But, if remain not-resolved clean-up, block resolve all clean-up.
-	 */
-	if (unwind == 0 && unwind_pt >= 0) {
-	    unwind_pt--;
-	    while (unwind_pt >= 0) {
-		apply(unwind_buf[unwind_pt], NIL, th);
-		unwind_pt--;
-	    }
-	    unwind_pt = 0;
-	}
+	/* clean-ups were executed before this. see f_unwind_protect */
+	block_pt = pt;
 	res = block_arg;
 	return (res);
     }
@@ -1064,7 +1055,7 @@ int find_return_from_p(int x)
 
 int f_return_from(int arglist, int th)
 {
-    int arg1, arg2, tag;
+    int arg1, arg2, tag, i;
 
     arg1 = car(arglist);
     arg2 = cdr(arglist);
@@ -1073,33 +1064,23 @@ int f_return_from(int arglist, int th)
     if (!symbolp(arg1))
 	error(NOT_SYM, "return-from", arg1, th);
     tag = arg1;
-    block_pt--;
-    if (block_data[block_pt][0] != tag)
+    /* the newest block which has the tag. it may be an outer block */
+    for (i = block_pt - 1; i >= 0; i--)
+	if (block_data[i][0] == tag && block_tag_check[i] == 1)
+	    break;
+    if (i < 0)
 	error(UNDEF_TAG, "return-from tag not exist", tag, th);
-    if (block_tag_check[block_pt] == -1)
-	error(UNDEF_TAG, "return-from tag not exist", tag, th);
 
-    /* 
-     *  while executing unwind-protect, execute clean-up before return-from.
-     *  But, block & return-from occures in same unwind_nest level, not execute clean-up.
-     */
-    if (unwind_nest > 0 &&
-	block_data[block_pt][2] != unwind_nest && unwind_pt > 0) {
-	unwind_pt--;
-	unwind_nest--;
-	apply(unwind_buf[unwind_pt], NIL, th);
-    }
-
-
+    /* the value is evaluated before clean-up. see f_unwind_protect */
     block_arg = f_progn(arg2, th);
-    ep[th] = block_data[block_pt][1];	/* restore environment */
-    cunwind_longjmp(block_buf[block_pt], block_data[block_pt][3]);
+    ep[th] = block_data[i][1];	/* restore environment */
+    cunwind_longjmp(block_buf[i], block_data[i][3]);
     return (UNDEF);
 }
 
 int f_catch(int arglist, int th)
 {
-    int arg1, arg2, tag, ret, res, save, unwind;
+    int arg1, arg2, tag, ret, res, save;
 
     save = sp[th];
     arg1 = car(arglist);	/* tag */
@@ -1128,7 +1109,6 @@ int f_catch(int arglist, int th)
 	error(CTRL_OVERF, "catch", tag, th);
 
     error_flag = false;		/* reset error_flag */
-    unwind = unwind_nest;
     ret = setjmp(catch_buf[catch_pt - 1]);
 
     if (ret == 0) {
@@ -1141,18 +1121,7 @@ int f_catch(int arglist, int th)
 	/* after execution of arg2 tag arg1 is not neccesally */
 	cp--;
 	catch_pt = cp + 1;
-	/* while executing occures chatch & throw, basicaly throw resolve clean-up.
-	 * But, if remain not-resolved clean-up, catch resolve all clean-up.
-	 */
-	if (unwind == 0 && unwind_pt > 0) {
-	    unwind_pt--;
-	    while (unwind_pt >= 0) {
-		apply(unwind_buf[unwind_pt], NIL, th);
-		unwind_pt--;
-	    }
-	    unwind_pt = 0;
-	    unwind_nest = 0;
-	}
+	/* clean-ups were executed before this. see f_unwind_protect */
 
 	/* while executing catch body, if error occurs restore error-handler */
 	if (error_flag) {
@@ -1187,17 +1156,7 @@ int f_throw(int arglist, int th)
     if (improper_list_p(arglist))
 	error(ILLEGAL_FORM, "throw", arglist, th);
 
-    /* 
-     *  while executing unwind-protect, execute clean-up before throw.
-     *  But, catch & throw occures in same unwind_nest level, not execute clean-up.
-     */
-    if (unwind_nest > 0 && catch_data[i][2] != unwind_nest
-	&& unwind_pt > 0) {
-	unwind_pt--;
-	unwind_nest--;
-	apply(unwind_buf[unwind_pt], NIL, th);
-    }
-
+    /* the value is evaluated before clean-up. see f_unwind_protect */
     catch_arg = eval(arg2, th);
     ep[th] = catch_data[i][1];	/* restore environment */
     ap[th] = catch_data[i][3];	/* restore args pointer */
@@ -1302,17 +1261,19 @@ int has_danger_p(int x)
 }
 
 
-/* unwind-protect memo 
-* body know while executing unwind-protect by unwind_nest.
-* if throw occurs in body, throw execute clean-up before.
-* but, if catch & throw set exist same unwind_nest level,
-* throw dos not execute clean-up. 
-* Catch save unwind_nest to tag. 
-* Throw know current unwind_nest level and catch's unwind_nest level. 
-*/
+/* unwind-protect
+ * The same way as compiled code. A nonlocal exit (throw, return-from, error)
+ * comes to buf at first. After the clean-up it goes to the next
+ * unwind-protect or to the target. see cunwind_go() in link.c.
+ */
 int f_unwind_protect(int arglist, int th)
 {
-    int arg1, args, res, cleanup;
+    int arg1, args, res, ret;
+    jmp_buf buf;
+    struct cunwind_jump jump;
+    const int save_ep = ep[th], save_sp = sp[th], save_ap = ap[th],
+	save_lp = lp[th], save_block = block_pt, save_catch = catch_pt,
+	save_cp = cp;
 
     arg1 = car(arglist);	// body
     args = cdr(arglist);	// clean-up
@@ -1328,18 +1289,35 @@ int f_unwind_protect(int arglist, int th)
 	    error(UNDEF_TAG, "unwind-protect", args, th);
     }
 
-    cleanup = unwind_pt;
-    unwind_buf[cleanup] = make_func("", cons(NIL, args));	/* make thunk */
-    unwind_pt++;
-    unwind_nest++;
-    res = eval(arg1, th);
-    unwind_nest--;
-    unwind_pt--;
-    if (unwind_pt == cleanup) {
-	apply(unwind_buf[unwind_pt], NIL, th);
+    cunwind_push((char *) &buf);
+    ret = setjmp(buf);
+    if (ret == 0) {
+	res = eval(arg1, th);
+	set_cunwind_pt(get_cunwind_pt() - 1);
     } else {
-	/* if body has throw, body use cleanup and unwind_pt < cleanup */
-	unwind_pt = cleanup;
+	/* nonlocal exit. longjmp skips pop */
+	cunwind_pending((char *) &jump);
+	ep[th] = save_ep;
+	sp[th] = save_sp;
+	ap[th] = save_ap;
+	lp[th] = save_lp;
+	block_pt = save_block;
+	catch_pt = save_catch;
+	cp = save_cp;
+	res = NIL;
+	/* values of throw and return-from */
+	shelter_push(jump.catch_arg, th);
+	shelter_push(jump.block_arg, th);
+    }
+
+    shelter_push(res, th);
+    f_progn(args, th);
+    shelter_pop(th);
+
+    if (ret != 0) {
+	shelter_pop(th);
+	shelter_pop(th);
+	cunwind_go((char *) &jump);
     }
     return (res);
 }

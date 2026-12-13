@@ -677,7 +677,8 @@ void debugger(int th)
 		 ":q quit\n"
 		 ":r room\n" ":s stepper ON/OFF\n" "other S exps eval");
 	} else if (eqp(x, make_sym(":A"))) {
-	    longjmp(repl_buf, 1);
+	    /* abort after the clean-ups of unwind-protect */
+	    cunwind_longjmp(repl_buf, 0);
 	} else if (eqp(x, make_sym(":B"))) {
 	    for (i = 0; i < BACKSIZE; i++) {
 		print(backtrace[i]);

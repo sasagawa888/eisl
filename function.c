@@ -2900,14 +2900,14 @@ int f_set_elt(int arglist, int th)
 	    error(OUT_OF_RANGE, "set-elt", arg3, th);
 	SET_VEC_ELT(arg2, GET_INT(arg3), arg1);
     } else if (stringp(arg2)) {
+	if (!charp(arg1))
+	    error(NOT_CHAR, "set-elt", arg1, th);
 	if (string_length(arg2) == 0)
 	    error(OUT_OF_RANGE, "set-elt", arg2, th);
-	if (integerp(arg3)
-	    && ((int) strlen(GET_NAME(arg2)) <= GET_INT(arg3)))
+	if (integerp(arg3) && string_length(arg2) <= GET_INT(arg3))
 	    error(OUT_OF_RANGE, "set-elt", arg3, th);
-	if (longnump(arg3)
-	    && (long long int) strlen(GET_NAME(arg2)) <= GET_LONG(arg3))
-	    error(OUT_OF_RANGE, "set-elt", arg2, th);
+	if (longnump(arg3))
+	    error(OUT_OF_RANGE, "set-elt", arg3, th);
 	string_set(arg2, arg3, arg1);
     }
     return (arg1);
@@ -3259,6 +3259,8 @@ int f_set_aref(int arglist, int th)
 
 
     if (stringp(arg2)) {
+	if (!charp(arg1))
+	    error(NOT_CHAR, "set-aref", arg1, th);
 	if (negativep(car(arg3)))
 	    error(OUT_OF_DOMAIN, "set-aref", arg3, th);
 	if (GET_INT(car(arg3)) >= string_length(arg2))

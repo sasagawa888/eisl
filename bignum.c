@@ -124,28 +124,24 @@ void big_compact(int *addr, int n)
 	: big_pt0 + (BIGSIZE - big_pt0) / 2;
 }
 
-int make_big(char *bignum)
+int make_big(char *str)
 {
     char integer[15];
+    const char *bignum;
     int i, j, res, sign, len;
 
-    /* check sign */
-    if (bignum[0] == '-')
+    /* check sign. do not modify str: it may be a string literal of compiled code */
+    if (str[0] == '-')
 	sign = -1;
     else
 	sign = 1;
-    /* remove sign */
-    if (bignum[0] == '-' || bignum[0] == '+') {
-	i = last_str(bignum);
-	for (j = 0; j < i; j++)
-	    bignum[j] = bignum[j + 1];
-
-	bignum[j] = NUL;
-    }
-    /* remove leading zero */
-    for (i = 0; bignum[i] == '0' && bignum[i + 1] != NUL; i++);
-    if (i > 0)
-	memmove(bignum, bignum + i, strlen(bignum + i) + 1);
+    /* skip sign */
+    bignum = str;
+    if (bignum[0] == '-' || bignum[0] == '+')
+	bignum++;
+    /* skip leading zero */
+    while (bignum[0] == '0' && bignum[1] != NUL)
+	bignum++;
     if (strlen(bignum) <= 9)
 	return (make_int(sign * atoi(bignum)));
     /* length to check long data type */
@@ -154,7 +150,7 @@ int make_big(char *bignum)
     /* generate bignum data cell */
     res = gen_big();
 
-    i = last_str(bignum);
+    i = (int) strlen(bignum) - 1;
     while (i >= 0) {
 	if (i > 8) {
 	    for (j = 8; j >= 0; j--) {

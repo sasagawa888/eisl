@@ -746,7 +746,7 @@ static int fast_numeqp(int x, int y)
     else if (x < 0 && y >= INT_FLAG)
 	return (0);
     else
-	return (Fnumeqp(x, y));
+	return (Fnumeqp(x, y) ? T : NIL);
 }
 
 
@@ -767,7 +767,7 @@ static int fast_smallerp(int x, int y)
     else if (x < 0 && y >= INT_FLAG)
 	return (T);
     else
-	return (Fsmallerp(x, y));
+	return (Fsmallerp(x, y) ? T : NIL);
 }
 
 
@@ -788,7 +788,7 @@ static int fast_eqsmallerp(int x, int y)
     else if (x < 0 && y >= INT_FLAG)
 	return (T);
     else
-	return (Feqsmallerp(x, y));
+	return (Feqsmallerp(x, y) ? T : NIL);
 }
 
 

@@ -1265,36 +1265,34 @@ int substr(int x, int s, int e)
     return res;
 }
 
+/* bytes of the UTF-8 character that starts with c */
+static int utf8_size(char c)
+{
+    if (isUni2(c))
+	return (2);
+    else if (isUni3(c))
+	return (3);
+    else if (isUni4(c))
+	return (4);
+    else if (isUni5(c))
+	return (5);
+    else if (isUni6(c))
+	return (6);
+    else
+	return (1);
+}
+
 int string_length(int addr)
 {
-    char str[STRSIZE], c;
+    const char *str;
     int pos, n;
 
-    strcpy(str, GET_NAME(addr));
+    str = GET_NAME(addr);
     pos = 0;
     n = 0;
-    c = str[pos];
-    while (c != NUL) {
-	if (isUni2(c)) {
-	    n++;
-	    pos = pos + 2;
-	} else if (isUni3(c)) {
-	    n++;
-	    pos = pos + 3;
-	} else if (isUni4(c)) {
-	    n++;
-	    pos = pos + 4;
-	} else if (isUni5(c)) {
-	    n++;
-	    pos = pos + 5;
-	} else if (isUni6(c)) {
-	    n++;
-	    pos = pos + 6;
-	} else {
-	    n++;
-	    pos++;
-	}
-	c = str[pos];
+    while (str[pos] != NUL) {
+	n++;
+	pos = pos + utf8_size(str[pos]);
     }
     return (n);
 }
@@ -1372,71 +1370,41 @@ int string_ref(int x, int y)
 
 
 /*
- * string_set() It is assumed that the characters to be replaced and the
- * characters to be replaced are the same size. It's incomplete, but it
- * shouldn't be a problem in practice. If you try to do it completely, it 
- * will be complicated. 
+ * string_set() replace y-th character of string x with character z.
+ * The new character may have a different size in UTF-8.
  */
 int string_set(int x, int y, int z)
 {
-    char str[STRSIZE];
-    int pos, y1;
+    const char *old, *new;
+    char *buf;
+    int pos, y1, olen, nlen, len;
 
+    old = GET_NAME(x);
+    new = GET_NAME(z);
     pos = 0;
     y1 = 0;
-    strcpy(str, GET_NAME(z));
-    while (STRING_REF(x, pos) && pos < STRSIZE) {
+    while (old[pos] != NUL) {
+	olen = utf8_size(old[pos]);
 	if (GET_INT(y) == y1) {
-	    if (isUni2(str[0])) {
-		STRING_SET(x, pos, str[0]);
-		STRING_SET(x, pos + 1, str[1]);
-	    } else if (isUni3(str[0])) {
-		STRING_SET(x, pos, str[0]);
-		STRING_SET(x, pos + 1, str[1]);
-		STRING_SET(x, pos + 2, str[2]);
-	    } else if (isUni4(str[0])) {
-		STRING_SET(x, pos, str[0]);
-		STRING_SET(x, pos + 1, str[1]);
-		STRING_SET(x, pos + 2, str[2]);
-		STRING_SET(x, pos + 3, str[3]);
-	    } else if (isUni5(str[0])) {
-		STRING_SET(x, pos, str[0]);
-		STRING_SET(x, pos + 1, str[1]);
-		STRING_SET(x, pos + 2, str[2]);
-		STRING_SET(x, pos + 3, str[3]);
-		STRING_SET(x, pos + 4, str[4]);
-	    } else if (isUni6(str[0])) {
-		STRING_SET(x, pos, str[0]);
-		STRING_SET(x, pos + 1, str[1]);
-		STRING_SET(x, pos + 2, str[2]);
-		STRING_SET(x, pos + 3, str[3]);
-		STRING_SET(x, pos + 4, str[4]);
-		STRING_SET(x, pos + 5, str[5]);
+	    nlen = (int) strlen(new);
+	    if (nlen == olen) {
+		memcpy(heap[x].name + pos, new, nlen);
 	    } else {
-		STRING_SET(x, pos, str[0]);
+		len = (int) strlen(old);
+		buf = malloc(len - olen + nlen + 1);
+		if (buf == NULL)
+		    error(MALLOC_OVERF, "string_set", NIL, 0);
+		memcpy(buf, old, pos);
+		memcpy(buf + pos, new, nlen);
+		memcpy(buf + pos + nlen, old + pos + olen,
+		       len - pos - olen + 1);
+		free(heap[x].name);
+		heap[x].name = buf;
 	    }
-	    return (make_char(str));
+	    return (z);
 	}
-	if (isUni2(STRING_REF(x, pos))) {
-	    pos = pos + 2;
-	    y1++;
-	} else if (isUni3(STRING_REF(x, pos))) {
-	    pos = pos + 3;
-	    y1++;
-	} else if (isUni4(STRING_REF(x, pos))) {
-	    pos = pos + 4;
-	    y1++;
-	} else if (isUni5(STRING_REF(x, pos))) {
-	    pos = pos + 5;
-	    y1++;
-	} else if (isUni6(STRING_REF(x, pos))) {
-	    pos = pos + 6;
-	    y1++;
-	} else {
-	    pos++;
-	    y1++;
-	}
-
+	pos = pos + olen;
+	y1++;
     }
     return (NIL);
 }

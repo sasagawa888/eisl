@@ -2174,7 +2174,7 @@ int apply(int func, int args, int th)
 	    generic_func = func;
 	    generic_vars = copy(args);
 	    next_method = GET_CDR(func);
-	    push(make_int(cp), th);
+	    push(cp, th);
 	    if (GET_TR(examin_sym) == 1) {
 		trace = examin_sym;
 		n = GET_TR(func);

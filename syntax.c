@@ -992,7 +992,7 @@ int f_for(int arglist, int th)
 
 int f_block(int arglist, int th)
 {
-    int arg1, arg2, tag, ret, res, pt;
+    int arg1, arg2, tag, ret, res, pt, save_handler, save_dp;
 
     arg1 = car(arglist);
     arg2 = cdr(arglist);
@@ -1021,6 +1021,9 @@ int f_block(int arglist, int th)
     /* save flag. if exist return-from 1 else -1 */
     pt = block_pt;
     block_pt++;
+    /* handlers and dynamic bindings are restored when return-from exits block */
+    save_handler = error_handler;
+    save_dp = dp[0];
     ret = setjmp(block_buf[pt]);
 
 
@@ -1031,6 +1034,8 @@ int f_block(int arglist, int th)
     } else if (ret == 1) {
 	/* clean-ups were executed before this. see f_unwind_protect */
 	block_pt = pt;
+	error_handler = save_handler;
+	dp[0] = save_dp;
 	res = block_arg;
 	return (res);
     }
@@ -1080,7 +1085,7 @@ int f_return_from(int arglist, int th)
 
 int f_catch(int arglist, int th)
 {
-    int arg1, arg2, tag, ret, res, save;
+    int arg1, arg2, tag, ret, res, save, save_handler, save_dp;
 
     save = sp[th];
     arg1 = car(arglist);	/* tag */
@@ -1102,6 +1107,9 @@ int f_catch(int arglist, int th)
     catch_data[catch_pt][2] = unwind_nest;
     catch_data[catch_pt][3] = ap[th];
     catch_data[catch_pt][4] = get_cunwind_pt();
+    /* handlers and dynamic bindings are restored when throw exits catch */
+    save_handler = error_handler;
+    save_dp = dp[0];
     cp = catch_pt;
     catch_pt++;
 
@@ -1123,11 +1131,10 @@ int f_catch(int arglist, int th)
 	catch_pt = cp + 1;
 	/* clean-ups were executed before this. see f_unwind_protect */
 
-	/* while executing catch body, if error occurs restore error-handler */
-	if (error_flag) {
-	    error_handler = error_handler1;
-	    error_flag = false;
-	}
+	/* restore error-handler and dynamic bindings of catch */
+	error_handler = save_handler;
+	dp[0] = save_dp;
+	error_flag = false;
 
 	res = catch_arg;
 	catch_arg = NIL;
@@ -2117,14 +2124,15 @@ int f_with_error_output(int arglist, int th)
 
 int f_with_handler(int arglist, int th)
 {
-    int arg1, arg2, res;
+    int arg1, arg2, res, save;
 
     arg1 = car(arglist);
     arg2 = cdr(arglist);
 
+    save = error_handler;
     error_handler = cons(eval(arg1, th), error_handler);
     res = f_progn(arg2, th);
-    error_handler = cdr(error_handler);
+    error_handler = save;
     return (res);
 }
 

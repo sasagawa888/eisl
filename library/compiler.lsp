@@ -168,13 +168,46 @@ defgeneric compile
                            <symbol>)
                   (subst (cdr vars)))))
 
+    ;; symbols in quote are not converted. in quasi-quote, only symbols in unquote are converted.
     (defun alpha-conv (x vars subst)
         (cond ((null x) nil)
               ((and (symbolp x) (member x vars))
                (nth subst (- (length vars) (length (member x vars)))))
               ((atom x) x)
+              ((eq (car x) 'quote) x)
+              ((eq (car x) 'quasi-quote)
+               (list 'quasi-quote (alpha-conv-qq (elt x 1) vars subst 0)))
+              ;; keys of case clauses are not evaluated
+              ((and (eq (car x) 'case) (consp (cdr x)))
+               (cons 'case
+                     (cons (alpha-conv (elt x 1) vars subst)
+                           (alpha-conv-case (cdr (cdr x)) vars subst))))
+              ((and (eq (car x) 'case-using) (consp (cdr x)) (consp (cdr (cdr x))))
+               (cons 'case-using
+                     (cons (alpha-conv (elt x 1) vars subst)
+                           (cons (alpha-conv (elt x 2) vars subst)
+                                 (alpha-conv-case (cdr (cdr (cdr x))) vars subst)))))
               (t (cons (alpha-conv (car x) vars subst)
                        (alpha-conv (cdr x) vars subst)))))
+
+    (defun alpha-conv-case (clauses vars subst)
+        (mapcar (lambda (c)
+                  (if (consp c)
+                      (cons (car c) (alpha-conv (cdr c) vars subst))
+                      c))
+                clauses))
+
+    ;; n is the level of nested quasi-quote
+    (defun alpha-conv-qq (x vars subst n)
+        (cond ((atom x) x)
+              ((and (member (car x) '(unquote unquote-splicing)) (consp (cdr x)))
+               (if (= n 0)
+                   (list (car x) (alpha-conv (elt x 1) vars subst))
+                   (list (car x) (alpha-conv-qq (elt x 1) vars subst (- n 1)))))
+              ((and (eq (car x) 'quasi-quote) (consp (cdr x)))
+               (list 'quasi-quote (alpha-conv-qq (elt x 1) vars subst (+ n 1))))
+              (t (cons (alpha-conv-qq (car x) vars subst n)
+                       (alpha-conv-qq (cdr x) vars subst n)))))
 
     (defun nth (x n)
         (if (= n 0)
@@ -1487,6 +1520,7 @@ defgeneric compile
         (cond ((null x) nil)
               ((and (symbolp x) (alpha-var x y)) (alpha-var x y))
               ((atom x) x)
+              ((eq (car x) 'quote) x)
               (t (cons (alpha-conv-method (car x) y)
                        (alpha-conv-method (cdr x) y)))))
 

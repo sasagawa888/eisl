@@ -679,20 +679,23 @@ int signal_condition(int x, int y, int th)
 	printf("around here line=%d column=%d\n", line, column);
     }
     if (error_handler != NIL) {
-	int handler;
+	int handler, save, val;
 
+	/* the handler runs with the outer handlers, and the handlers are
+	 * restored when the handler returns or continue-condition is called */
+	save = error_handler;
 	handler = car(error_handler);
-	/* if error is continuable, hold error_handler */
-	if (y == NIL) {
-	    error_handler1 = error_handler;
-	    error_handler = cdr(error_handler);
-	}
+	error_handler1 = error_handler;
+	error_handler = cdr(error_handler);
 	cont_cunwind = get_cunwind_pt();
 	ret = setjmp(cont_buf);
 
 	if (ret == 0) {
-	    return (apply(handler, list1(x), 0));
+	    val = apply(handler, list1(x), 0);
+	    error_handler = save;
+	    return (val);
 	} else if (ret == 1) {
+	    error_handler = save;
 	    return (cont_arg);
 	}
     }

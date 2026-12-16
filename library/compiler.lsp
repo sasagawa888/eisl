@@ -2744,7 +2744,7 @@ defgeneric compile
     ;; error_handler = (handlerN ... handler2 handler1) 
     ;; set subr of compiled handler
     (defun comp-with-handler (stream x env args tail name global test clos)
-        (format stream "({int res;")
+        (format stream "({int res,saveh=Fget_error_handler();")
         (format stream "int handler = ")
         (comp stream (elt x 1) env args nil name global test clos)
         (format stream ";")
@@ -2753,7 +2753,7 @@ defgeneric compile
         (format stream "res = ")
         (comp-progn1 stream (cdr (cdr x)) env args nil name global test clos)
         (format stream ";")
-        (format stream "Fset_error_handler(Fcdr(Fget_error_handler()));")
+        (format stream "Fset_error_handler(saveh);")
         (format stream "res;})"))
 
     (defun comp-cond (stream x env args tail name global test clos)
@@ -3278,6 +3278,7 @@ defgeneric compile
     (defun comp-catch (stream x env args tail name global test clos)
         (let ((tag (elt (elt x 1) 1)))
            (format stream "({int res,ret,i,savelp=Fgetshelterpt(th);~% ")
+           (format stream "int saveh=Fget_error_handler(),savedp=Fgetdynpt();~%")
            (gen-save-tag-count stream)
            (format stream "Fset_error_flag(1);~%")
            (format stream "i = Fgetprop(Fmakesym(\"")
@@ -3300,8 +3301,7 @@ defgeneric compile
            (format stream "}~% else{~%")
            (format stream "ret = 0;Fsetshelterpt(savelp,th);~%")
            (gen-restore-tag-count stream)
-           (format stream
-                   "if(Fget_error_flag()){Frestore_error_handler();}~%")
+           (format stream "Fset_error_handler(saveh);Fsetdynpt(savedp);~%")
            (format stream "res=catch_arg;}~%")
            (format stream "res;})")))
 
@@ -3329,6 +3329,7 @@ defgeneric compile
                 (error* "block: not symbol" (elt x 1)))
         (let ((tag (elt x 1)))
            (format stream "({int res,ret,i,savelp=Fgetshelterpt(th);~% ")
+           (format stream "int saveh=Fget_error_handler(),savedp=Fgetdynpt();~%")
            (gen-save-tag-count stream)
            (format stream "i = Fgetprop(Fmakesym(\"")
            (format-object stream tag nil)
@@ -3350,6 +3351,7 @@ defgeneric compile
            (format stream "}~% else{~%")
            (format stream "ret = 0;Fsetshelterpt(savelp,th);~%")
            (gen-restore-tag-count stream)
+           (format stream "Fset_error_handler(saveh);Fsetdynpt(savedp);~%")
            (format stream "res=block_arg;}~%")
            (format stream "res;})")))
 

@@ -4828,12 +4828,8 @@ int f_signal_condition(int arglist, int th)
     if (length(arglist) != 2)
 	error(WRONG_ARGS, "signal-condition", arglist, th);
 
-    /* if arg2 is not nil, it means continuable error. 
-     *  signal_condition must stop continuation.
-     *  So,pop error_handler. and move control to outer error_hander.
-     */
-    if (arg2 != NIL)
-	error_handler = cdr(error_handler);
+    if (GET_TAG(arg1) != INSTANCE)
+	error(NOT_INSTANCE, "signal-condition", arg1, th);
 
     return (signal_condition(arg1, arg2, th));
 }

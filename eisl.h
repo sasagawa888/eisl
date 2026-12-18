@@ -83,7 +83,7 @@
 
 
 
-static const float VERSION = 5.80;
+static const float VERSION = 5.85;
 static const int FREESIZE = 1000000;
 static const int SYMSIZE = 256;
 static const int CHARSIZE = 7;	// unicode char. add \0 to tail

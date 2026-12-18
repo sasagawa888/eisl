@@ -1,0 +1,75 @@
+{
+  "name": "islisp",
+  "displayName": "ISLisp for Easy-ISLisp",
+  "description": "ISLisp syntax highlighting, bracket guides, completion and form-aware indentation for Easy-ISLisp.",
+  "version": "0.2.0",
+  "publisher": "sasagawa888",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "islisp",
+        "aliases": [
+          "ISLisp",
+          "islisp",
+          "Easy-ISLisp"
+        ],
+        "extensions": [
+          ".islisp"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "islisp",
+        "scopeName": "source.islisp",
+        "path": "./islisp.tmLanguage.json"
+      }
+    ],
+    "configurationDefaults": {
+      "[islisp]": {
+        "editor.bracketPairColorization.enabled": true,
+        "editor.guides.bracketPairs": true,
+        "editor.matchBrackets": "always",
+        "editor.formatOnType": true,
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true,
+        "editor.detectIndentation": false
+      }
+    }
+  },
+  "license": "BSD-2-Clause",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sasagawa888/eisl.git",
+    "directory": "vscode-islisp"
+  },
+  "homepage": "https://github.com/sasagawa888/eisl/tree/master/vscode-islisp",
+  "bugs": {
+    "url": "https://github.com/sasagawa888/eisl/issues"
+  },
+  "keywords": [
+    "islisp",
+    "easy-islisp",
+    "eisl",
+    "lisp"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:islisp"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": {
+      "supported": true
+    }
+  }
+}

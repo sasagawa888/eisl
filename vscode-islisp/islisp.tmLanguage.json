@@ -1,0 +1,100 @@
+{
+  "name": "ISLisp",
+  "scopeName": "source.islisp",
+  "patterns": [
+    {
+      "include": "#block"
+    },
+    {
+      "name": "comment.line.semicolon.islisp",
+      "match": ";.*$"
+    },
+    {
+      "name": "string.quoted.double.islisp",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.islisp",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "string.other.character.islisp",
+      "match": "#\\\\(?i:space|newline|tab|return|.)?",
+      "captures": {
+        "0": {
+          "name": "constant.character.islisp"
+        }
+      }
+    },
+    {
+      "name": "string.other.symbol.islisp",
+      "begin": "\\|",
+      "end": "\\|",
+      "patterns": [
+        {
+          "name": "constant.character.escape.islisp",
+          "match": "\\\\."
+        }
+      ]
+    },
+    {
+      "name": "keyword.operator.reader.islisp",
+      "match": "#'|,@|['\\x60,]|#(?:[0-9]+[aA])?(?=\\()"
+    },
+    {
+      "name": "punctuation.section.parens.islisp",
+      "match": "[()]"
+    },
+    {
+      "name": "constant.numeric.islisp",
+      "match": "(?i:[+-]?(?:\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?|#x[0-9a-f]+|#o[0-7]+|#b[01]+))(?=$|[\\s()\";'\\x60,])"
+    },
+    {
+      "name": "constant.language.islisp",
+      "match": "(?i:\\*most\\-negative\\-float\\*|\\*most\\-positive\\-float\\*|\\*pi\\*|nil|t)(?=$|[\\s()\";'\\x60,])"
+    },
+    {
+      "name": "storage.modifier.islisp",
+      "match": "(?i:\\&rest|:rest)(?=$|[\\s()\";'\\x60,])"
+    },
+    {
+      "name": "keyword.control.standard.islisp",
+      "match": "(?i:and|assure|block|case|case\\-using|catch|class|cond|convert|defclass|defconstant|defdynamic|defgeneric|defglobal|defmacro|defmethod|defun|dynamic|dynamic\\-let|flet|for|function|go|if|ignore\\-errors|labels|lambda|let|let\\*|or|progn|quasiquote|quote|return\\-from|set\\-dynamic|setf|setq|tagbody|the|throw|unquote|unquote\\-splicing|unwind\\-protect|while|with\\-error\\-output|with\\-handler|with\\-open\\-input\\-file|with\\-open\\-io\\-file|with\\-open\\-output\\-file|with\\-standard\\-input|with\\-standard\\-output)(?=$|[\\s()\";'\\x60,])"
+    },
+    {
+      "name": "support.function.standard.islisp",
+      "match": "(?i:\\*|\\+|\\-|/=|<|<=|=|>|>=|abs|append|apply|aref|arithmetic\\-error\\-operands|arithmetic\\-error\\-operation|array\\-dimensions|assoc|atan|atan2|atanh|basic\\-array\\*\\-p|basic\\-array\\-p|basic\\-vector\\-p|call\\-next\\-method|car|cdr|ceiling|cerror|char\\-index|char/=|char<|char<=|char=|char>|char>=|characterp|class\\-of|close|condition\\-continuable|cons|consp|continue\\-condition|cos|cosh|create|create\\-array|create\\-list|create\\-string|create\\-string\\-input\\-stream|create\\-string\\-output\\-stream|create\\-vector|div|domain\\-error\\-expected\\-class|domain\\-error\\-object|elt|eq|eql|equal|error|error\\-output|exp|expt|file\\-length|file\\-position|finish\\-output|float|floatp|floor|format|format\\-char|format\\-float|format\\-fresh\\-line|format\\-integer|format\\-object|format\\-tab|funcall|functionp|garef|gcd|general\\-array\\*\\-p|general\\-vector\\-p|generic\\-function\\-p|gensym|get\\-internal\\-real\\-time|get\\-internal\\-run\\-time|get\\-output\\-stream\\-string|get\\-universal\\-time|identity|initialize\\-object|input\\-stream\\-p|instancep|integerp|internal\\-time\\-units\\-per\\-second|isqrt|lcm|length|list|listp|log|map\\-into|mapc|mapcan|mapcar|mapcon|mapl|maplist|max|member|min|mod|next\\-method\\-p|not|nreverse|null|numberp|open\\-input\\-file|open\\-io\\-file|open\\-output\\-file|open\\-stream\\-p|output\\-stream\\-p|parse\\-error\\-expected\\-class|parse\\-error\\-string|parse\\-number|preview\\-char|probe\\-file|property|quotient|read|read\\-byte|read\\-char|read\\-line|reciprocal|remove\\-property|report-condition|reverse|round|set\\-aref|set\\-car|set\\-cdr|set\\-elt|set\\-file\\-position|set\\-garef|set\\-property|set\\-slot\\-value|signal\\-condition|simple\\-error\\-format\\-arguments|simple\\-error\\-format\\-string|sin|sinh|slot\\-value|sqrt|standard\\-input|standard\\-output|stream\\-error\\-stream|stream\\-ready\\-p|streamp|string\\-append|string\\-index|string/=|string<|string<=|string=|string>|string>=|stringp|subclassp|subseq|symbolp|tan|tanh|truncate|undefined\\-entity\\-name|undefined\\-entity\\-namespace|vector|write\\-byte)(?=$|[\\s()\";'\\x60,])"
+    },
+    {
+      "name": "support.type.easy-islisp.islisp",
+      "match": "(?i:\\*negative\\-infinity\\*|\\*positive\\-infinity\\*|atom|backtrace|bignump|break|c\\-define|c\\-include|c\\-lang|c\\-option|c\\-return|classp|close\\-socket|compile\\-file|create\\*|create\\-client\\-socket|create\\-server\\-socket|defgeneric\\*|defmodule|defpublic|delay\\-microseconds|delay\\-seconds|digital\\-read|digital\\-write|digital\\-write\\-byte|dp\\-and|dp\\-call|dp\\-close|dp\\-compile|dp\\-create|dp\\-eval|dp\\-exec|dp\\-halt|dp\\-load|dp\\-or|dp\\-senderr|dp\\-setid|dp\\-trace|dp\\-transfer|dp\\-untrace|edit|eisl\\-dummyp|eisl\\-get\\-method|eisl\\-get\\-method\\-body|eisl\\-get\\-method\\-priority|eisl\\-get\\-myself|eisl\\-ignore\\-toplevel\\-check|eisl\\-modulesubst|eisl\\-readed\\-array\\-list|eisl\\-superp\\-for\\-compiler|eisl\\-test|eisl\\-version|eval|fast\\-address|fixnump|freedll|funcp|function\\*|gbc|getenv|gpio\\-close|gpio\\-event\\-read|gpio\\-event_request|gpio\\-event_wait|gpio\\-init|gpio\\-read|gpio\\-set\\-mode|gpio\\-write|gr\\-circle|gr\\-close|gr\\-cls|gr\\-line|gr\\-open|gr\\-pset|gr\\-rect|heapdump|import|initialize\\-object\\*|instance|line\\-argument|load|longnump|macroexpand\\-1|macroexpand\\-all|macrop|mp\\-and|mp\\-call|mp\\-close|mp\\-create|mp\\-eval|mp\\-exec|mp\\-or|mt\\-call|mt\\-close|mt\\-create|mt\\-exec|mt\\-let|mt\\-lock|nconc|pin\\-mode|print|prof|pull\\-up\\-dn\\-control|pwm\\-set\\-clock|pwm\\-set\\-mode|pwm\\-set\\-range|quit|random|random\\-real|read\\-exp|recv\\-socket|self\\-introduction|send\\-socket|set\\-random|subrp|symbol\\-class|symbol\\-function|system|time|trace|try|untrace|wiringpi\\-setup\\-gpio|wiringpi\\-spi\\-setup\\-ch\\-speed)(?=$|[\\s()\";'\\x60,])"
+    },
+    {
+      "name": "entity.name.type.islisp",
+      "match": "<[^<>\\s()]+>(?=$|[\\s()\";'\\x60,])"
+    },
+    {
+      "name": "constant.other.keyword.islisp",
+      "match": ":[^|\\s()\";]+"
+    },
+    {
+      "name": "variable.other.islisp",
+      "match": "(?:\\\\.|[^|\\s()\";'\\x60,\\\\])+"
+    }
+  ],
+  "repository": {
+    "block": {
+      "name": "comment.block.islisp",
+      "begin": "#\\|",
+      "end": "\\|#",
+      "patterns": [
+        {
+          "include": "#block"
+        }
+      ]
+    }
+  }
+}

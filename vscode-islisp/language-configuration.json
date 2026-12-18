@@ -1,0 +1,38 @@
+{
+  "comments": {
+    "lineComment": ";",
+    "blockComment": [
+      "#|",
+      "|#"
+    ]
+  },
+  "brackets": [
+    [
+      "(",
+      ")"
+    ]
+  ],
+  "autoClosingPairs": [
+    {
+      "open": "(",
+      "close": ")",
+      "notIn": [
+        "string",
+        "comment"
+      ]
+    }
+  ],
+  "surroundingPairs": [
+    [
+      "(",
+      ")"
+    ]
+  ],
+  "colorizedBracketPairs": [
+    [
+      "(",
+      ")"
+    ]
+  ],
+  "wordPattern": "[^\\s()\"';,\\x60|]+"
+}

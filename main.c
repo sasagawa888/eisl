@@ -670,6 +670,12 @@ int string_readc(int stm __unused)
 
 int readc(void)
 {
+    return readc_internal(true);
+}
+
+/* READ-LINE handles EOF itself, including an unterminated final line. */
+int readc_internal(bool quit_on_eof)
+{
     int c;
 
     if (string_input_stream_p(input_stream)) {
@@ -684,12 +690,11 @@ int readc(void)
     } else {
 	/* not REPL-mode and standard-input */
 	c = getc(GET_PORT(input_stream));
-	if (!script_flag && input_stream == standard_input && c == EOF) {
+	if (quit_on_eof && !script_flag && input_stream == standard_input && c == EOF) {
 	    /* ctrl+D and not script-mode quit system */
 	    putchar('\n');
 	    longjmp(repl_buf, 2);
-	} else if (script_flag)
-	    /* on script-mode only retrun c */
+	} else if (script_flag || c == EOF)
 	    return (c);
 
     }
@@ -1766,12 +1771,9 @@ void print_arr(int x)
 
 void print_str(int addr)
 {
-    if (GET_OPT(output_stream) != EISL_OUTSTR) {
-	fprintf(GET_PORT(output_stream), "\"%s\"", GET_NAME(addr));
-    } else {
-	sprintf(stream_str, "\"%s\"", GET_NAME(addr));
-	append_str(output_stream, stream_str);
-    }
+    output_char(output_stream, '"');
+    output_bytes(output_stream, GET_NAME(addr), GET_CDR(addr));
+    output_char(output_stream, '"');
 }
 
 void print_char(int addr)
@@ -1907,7 +1909,7 @@ void print_stm(int addr)
     if (GET_OPT(output_stream) != EISL_OUTSTR)
 	fprintf(GET_PORT(output_stream), "<stream %s>", name);
     else {
-	sprintf(GET_NAME(output_stream), "<stream %s>", name);
+	sprintf(stream_str, "<stream %s>", name);
 	append_str(output_stream, stream_str);
     }
 }

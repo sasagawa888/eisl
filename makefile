@@ -104,8 +104,9 @@ eisl: $(EISL_OBJS)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 %.o: %.lsp eisl
-	echo '(load "library/compiler.lsp") (compile-file "$<")' | ./eisl -r
-	touch $@
+	$(RM) "$@"
+	./eisl -c -e '(compile-file "$<")'
+	test -s "$@"
 
 
 main.o: function.o extension.o syntax.o data.o gbc.o cell.o error.o bignum.o compute.o edit.o syn_highlight.o link.o parallel.o

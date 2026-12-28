@@ -16,10 +16,10 @@
 
 ;;; quaternion operator
 (defun qadd (x y)
-  (quaternion (+ (r x) (r y)) (+ (i x) (i y)) (+ (j x) (i y)) (+ (k x) (k y))))
+  (quaternion (+ (r x) (r y)) (+ (i x) (i y)) (+ (j x) (j y)) (+ (k x) (k y))))
 
 (defun qsub (x y)
-  (quaternion (- (r x) (r y)) (- (i x) (i y)) (- (j x) (i y)) (- (k x) (k y))))
+  (quaternion (- (r x) (r y)) (- (i x) (i y)) (- (j x) (j y)) (- (k x) (k y))))
 
 ;;xy=　(x0y0−x1y1−x2y2−x3y3)+(x0y1+x1y0+x2y3−x3y2)i　+(x0y2−x1y3+x2y0+x3y1)j+(x0y3+x1y2−x2y1+x3y0)k 
 
@@ -37,8 +37,12 @@
       (qmult (quaternion c 0 0 0) (qmult x (conjugate x)))))
       
 
+(defun qnorm-squared (x)
+  (+ (* (r x) (r x)) (* (i x) (i x))
+     (* (j x) (j x)) (* (k x) (k x))))
+
 (defun qabs (x)
-   (sqrt (+ (r x) (i x) (j x) (k x))))
+  (sqrt (qnorm-squared x)))
 
 (defun qprint (x)
   (format (standard-output) "#Q(~A ~A ~A ~A)~%" (r x) (i x) (j x) (k x) ))
@@ -48,8 +52,8 @@
       (quaternion x0 (- x1) (- x2) (- x3))))
 
 (defun inverse (x)
-    (let ((c (quotient 1 (+ (r x) (i x) (j x) (k x)))))
-        (qmult (quaternion c 0 0 0) (conjugate x))))
+  (let ((c (quotient 1 (qnorm-squared x))))
+    (qmul (quaternion c 0 0 0) (conjugate x))))
 
 (defun qeqlp (x y)
   (and (= (r x) (r y)) (= (i x) (i y)) (= (j x) (j y)) (= (k x) (k y))))

@@ -597,7 +597,7 @@ defgeneric compile
                (cond ((or (char= x #\\)
                           (char= x (convert 34 <character>)) ;"
                           (char= x (convert 39 <character>))) ;'
-                      (format stream "Fmakechar(\"\\~C\")" x))
+                      (format stream "Fmakechar(\"~C~C\")" #\\ x))
                      ((special-char-p x)
                       (format stream "Fmakechar(\"~A\")" (print-special-char x)))
                      (t (format stream "Fmakechar(\"~C\")" x))))
@@ -3684,7 +3684,7 @@ defgeneric compile
                           ;;"
                           (char= x (convert 39 <character>)))
                       ;;'
-                      (format stream "Fmakechar(\"\\~C\")" x))
+                      (format stream "Fmakechar(\"~C~C\")" #\\ x))
                      (t (format stream "Fmakechar(\"~C\")" x))))
               ((general-vector-p x)
                (format stream "Fvector(")
@@ -3734,7 +3734,7 @@ defgeneric compile
                           ;;"
                           (char= x (convert 39 <character>)))
                       ;;'
-                      (format stream "Fmakechar(\"\\~C\")" x))
+                      (format stream "Fmakechar(\"~C~C\")" #\\ x))
                      ((special-char-p x)
                       (format stream "Fmakechar(\"~A\")" (print-special-char x)))
                      (t (format stream "Fmakechar(\"~C\")" x))))

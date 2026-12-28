@@ -2139,7 +2139,7 @@ int f_preview_char(int arglist, int th)
 
 int f_read_line(int arglist, int th)
 {
-    int arg1, arg2, arg3, n, pos, save, res, c;
+    int arg1, arg2, arg3, n, pos, save, c;
     char rl_buf[LINE_MAX];
     bool save1;
 
@@ -2152,68 +2152,30 @@ int f_read_line(int arglist, int th)
 	error(NOT_IN_STREAM, "read-line", arg1, th);
 
     save1 = save_repl_flag();
-    if (n == 0) {
-	pos = 0;
-	c = readc();
-	while (c != EOL) {
-	    rl_buf[pos] = c;
-	    pos++;
-	    c = readc();
-	}
-	rl_buf[pos] = NUL;
-	res = make_str(rl_buf);
-    } else if (n == 1) {
-	pos = 0;
-	save = input_stream;
+    save = input_stream;
+    if (n > 0)
 	input_stream = arg1;
-	c = readc();
-	if (c == EOF) {
+
+    pos = 0;
+    while ((c = readc_internal(false)) != EOL && c != EOF) {
+	if (pos >= LINE_MAX - 1) {
 	    input_stream = save;
 	    restore_repl_flag(save1);
-	    error(END_STREAM, "read-line", NIL, th);
+	    error(EXHAUSTED_ERR, "read-line", NIL, th);
 	}
-	while (c != EOL && c != EOF) {
-	    rl_buf[pos] = c;
-	    pos++;
-	    c = readc();
-	}
-	rl_buf[pos] = NUL;
-	input_stream = save;
-	res = make_str(rl_buf);
-    } else {
-	pos = 0;
-	save = input_stream;
-	input_stream = arg1;
-	c = readc();
-	if (c == EOF) {
-	    restore_repl_flag(save1);
-	    if (nullp(arg2) && n == 2) {
-		input_stream = save;
-		return (arg2);
-	    } else if (nullp(arg2) && n == 3) {
-		input_stream = save;
-		return (arg3);
-	    } else {
-		input_stream = save;
-		error(END_STREAM, "read-line", NIL, th);
-	    }
-	}
-
-	while (c != EOL && c != EOF) {
-	    rl_buf[pos] = c;
-	    pos++;
-	    c = readc();
-	}
-	rl_buf[pos] = NUL;
-	input_stream = save;
-	res = make_str(rl_buf);
-	if (res == FEND && arg2 == NIL)
-	    res = arg3;
+	rl_buf[pos++] = c;
     }
+    input_stream = save;
     restore_repl_flag(save1);
-    return (res);
-}
 
+    if (c == EOF && pos == 0) {
+	if (n >= 2 && nullp(arg2))
+	    return n == 3 ? arg3 : NIL;
+	error(END_STREAM, "read-line", NIL, th);
+    }
+    rl_buf[pos] = NUL;
+    return make_str(rl_buf);
+}
 
 
 int f_load(int arglist, int th)
@@ -2853,13 +2815,14 @@ int f_elt(int arglist, int th)
 	    error(OUT_OF_RANGE, "elt", arg2, th);
 	return (vector_ref(arg1, GET_INT(arg2)));
     } else if (stringp(arg1)) {
-	if (string_length(arg1) == 0)
+	int len = string_length(arg1);
+	if (len == 0)
 	    error(OUT_OF_RANGE, "elt", arg1, th);
 	if (integerp(arg2)
-	    && ((int) strlen(GET_NAME(arg1)) <= GET_INT(arg2)))
+	    && len <= GET_INT(arg2))
 	    error(OUT_OF_RANGE, "elt", arg2, th);
 	if (longnump(arg2)
-	    && (long long int) strlen(GET_NAME(arg1)) <= GET_LONG(arg2))
+	    && len <= GET_LONG(arg2))
 	    error(OUT_OF_RANGE, "elt", arg2, th);
 
 	return (string_ref(arg1, arg2));
@@ -3001,14 +2964,16 @@ int f_string_append(int arglist, int th)
     if (nullp(arglist))
 	return make_str("");
 
-    int total_len = 0;
+    size_t total_len = 0;
     int tmp = arglist;
 
     while (!nullp(tmp)) {
 	int a = car(tmp);
 	if (!stringp(a))
 	    error(NOT_STR, "string-append", a, th);
-	total_len += strlen(GET_NAME(a));
+	total_len += GET_CDR(a);
+	if (total_len > INT_MAX)
+	    error(EXHAUSTED_ERR, "string-append", NIL, th);
 	tmp = cdr(tmp);
     }
 
@@ -3017,15 +2982,15 @@ int f_string_append(int arglist, int th)
 	error(MALLOC_OVERF, "string-append", NIL, th);
 	return (0);
     }
-    buf[0] = '\0';
-
+    size_t pos = 0;
     while (!nullp(arglist)) {
 	int a = car(arglist);
-	strcat(buf, GET_NAME(a));
+	memcpy(buf + pos, GET_NAME(a), GET_CDR(a));
+	pos += GET_CDR(a);
 	arglist = cdr(arglist);
     }
 
-    int res = make_str(buf);
+    int res = make_str_n(buf, total_len);
     free(buf);
 
     return res;
@@ -3751,13 +3716,11 @@ int f_format_char(int arglist, int th)
     if (!charp(arg2))
 	error(NOT_CHAR, "format-char", arg2, th);
 
-    if (GET_OPT(arg1) != EISL_OUTSTR) {
-	fputs(GET_NAME(arg2), GET_PORT(arg1));
-	charcnt++;
-    } else {
-	append_str(arg1, GET_NAME(arg2));
-	charcnt = charcnt + strlen(GET_NAME(arg2));
-    }
+    if (GET_CHAR(arg2) == NUL)
+	output_char(arg1, NUL);
+    else
+	output_str(arg1, GET_NAME(arg2));
+    charcnt++;
     start_flag = false;
     return (NIL);
 }
@@ -3781,7 +3744,7 @@ int f_format_fresh_line(int arglist, int th)
 	 * stream is at the begining of a fresh line
 	 */
 	if (GET_OPT(output_stream) == EISL_OUTSTR
-	    && strlen(GET_NAME(output_stream)) == 0) {
+	    && GET_CDR(output_stream) == 0) {
 	    goto skip;
 	}
 	output_char(output_stream, '\n');
@@ -3878,22 +3841,19 @@ int f_format_object(int arglist, int th)
     save = output_stream;
     output_stream = arg1;
     if (stringp(arg2)) {
-	if (nullp(arg3)) {
-	    output_str(arg1, GET_NAME(arg2));
-	    charcnt = charcnt + strlen(GET_NAME(arg2));
-	} else {
-	    if (GET_OPT(arg1) != EISL_OUTSTR) {
-		fprintf(GET_PORT(arg1), "\\\"%s\\\"", GET_NAME(arg2));
-	    } else {
-		sprintf(stream_str, "\\\"%s\\\"", GET_NAME(arg2));
-		append_str(arg1, stream_str);
-	    }
-	    charcnt = charcnt + 4 + strlen(GET_NAME(arg2));
-	}
+	if (!nullp(arg3))
+	    output_str(arg1, "\\\"");
+	output_bytes(arg1, GET_NAME(arg2), GET_CDR(arg2));
+	if (!nullp(arg3))
+	    output_str(arg1, "\\\"");
+	charcnt += GET_CDR(arg2) + (nullp(arg3) ? 0 : 4);
     } else if (charp(arg2)) {
 	if (nullp(arg3)) {
-	    output_str(arg1, GET_NAME(arg2));
-	    charcnt = charcnt + strlen(GET_NAME(arg2));
+	    if (GET_CHAR(arg2) == NUL)
+		output_char(arg1, NUL);
+	    else
+		output_str(arg1, GET_NAME(arg2));
+	    charcnt += GET_CHAR(arg2) == NUL ? 1 : strlen(GET_NAME(arg2));
 	} else {
 	    if (GET_OPT(arg1) != EISL_OUTSTR)
 		fprintf(GET_PORT(arg1), "#\\\\%s", GET_NAME(arg2));
@@ -4328,7 +4288,7 @@ int f_create_string(int arglist, int th)
 	str[pos] = NUL;
     }
 
-    int res = make_str(str);
+    int res = c == NUL ? make_str_n(str, n) : make_str(str);
     free(str);
     return res;
 
@@ -4427,10 +4387,12 @@ int f_get_output_stream_string(int arglist, int th)
     arg1 = car(arglist);
     if (length(arglist) != 1)
 	error(WRONG_ARGS, "get-output-stream-string", arglist, th);
-    if (!output_stream_p(arg1))
+    if (!output_stream_p(arg1) || GET_OPT(arg1) != EISL_OUTSTR)
 	error(NOT_STR, "get-output-stream-string", arg1, th);
 
-    res = make_str(GET_NAME(arg1));
+    res = make_str_n(GET_NAME(arg1), GET_CDR(arg1));
+    SET_CDR(arg1, 0);
+    SET_PROP(arg1, 0);
     heap[arg1].name[0] = '\0';
     return (res);
 }
@@ -4458,7 +4420,7 @@ int f_subseq(int arglist, int th)
 
 
     if (stringp(arg1)) {
-	if (((int) strlen(GET_NAME(arg1))) < GET_INT(arg3))
+	if (string_length(arg1) < GET_INT(arg3))
 	    error(OUT_OF_RANGE, "subseq", arglist, th);
 	return (substr(arg1, GET_INT(arg2), GET_INT(arg3)));
     } else if (listp(arg1)) {

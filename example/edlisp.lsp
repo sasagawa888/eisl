@@ -16,7 +16,7 @@
 ;;Special forms
 (defglobal *special-form*
            '(quote setq if progn defun defglobal 
-             defdynamic cond lambda function let let*))
+             defdynamic dynamic cond lambda function let let*))
 
 (defun islisp ()
     (initialize)
@@ -30,7 +30,6 @@
                     ((equal s '(quit))
                      (return-from repl t) )
                     (print (eval* s nil))
-                    (setq *dynamic* nil)
                     (prompt)))
               t)
              (t (prompt) (repl)))))
@@ -61,7 +60,7 @@
           ((consp s)
            (cond ((eq (car s) 'funcall)
                   (apply* (eval* (elt s 1) env)
-                          (cdr (cdr s)) env))
+                          (evlis (cdr (cdr s)) env) env))
                  ((and (consp (car s)) (eq (car (car s)) 'lambda))
                   (apply* (eval* (car s) env) 
                           (evlis (cdr s) env) env))
@@ -96,6 +95,8 @@
 ;;Example: var=(x,y,z) arg=(1,2,3) env=((a . 10))
 ;; -> env=((x . 1)(y . 2)(z . 3)(a . 10))
 (defun bindarg (var arg env)
+    (if (/= (length var) (length arg))
+        (error* "Wrong number of arguments " arg))
     (for ((var1 var (cdr var1))
           (arg1 arg (cdr arg1))
           (res nil 
@@ -187,9 +188,14 @@
 
 ;;Special form cond
 (defun evcon (arg env)
-    (cond ((not (null (car (car arg))))
-           (evprogn (cdr (car arg)) env))
-          (t (evcon (cdr arg) env)) ))
+    (cond ((null arg) nil)
+          ((not (consp (car arg)))
+           (error* "Illegal cond clause " (car arg)))
+          (t (let* ((clause (car arg))
+                    (value (eval* (car clause) env)))
+                (cond ((null value) (evcon (cdr arg) env))
+                      ((null (cdr clause)) value)
+                      (t (evprogn (cdr clause) env)))))))
 
 ;;Special form if
 (defun evif (arg env)
@@ -232,8 +238,9 @@
 
 ;;Special form setq
 (defun evsetq (arg env)
-    (bind (car arg) (eval* (elt arg 1) env) env)
-    (car arg) )
+    (let ((value (eval* (elt arg 1) env)))
+       (bind (car arg) value env)
+       value))
 
 ;;Special form defglobal
 (defun evdefglobal (arg env)
@@ -243,7 +250,7 @@
            (elt arg 0))
           (t (setq *global* 
                    (cons (cons (elt arg 0)
-                         (elt arg 1)) *global*))
+                         (eval* (elt arg 1) env)) *global*))
              (elt arg 0))))
 
 ;;Special form dynamic
@@ -257,7 +264,7 @@
                     (assoc (elt arg 0) *dynamic*))
            (elt arg 0))
           (t (setq *dynamic* 
-                   (cons (cons (elt arg 0) (elt arg 1))
+                   (cons (cons (elt arg 0) (eval* (elt arg 1) env))
                           *dynamic*)) (elt arg 0))))
 
 

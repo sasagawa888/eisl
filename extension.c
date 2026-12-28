@@ -20,6 +20,7 @@
 #include <errno.h>
 #include <pthread.h>
 #include <sys/time.h>
+#include <sys/stat.h>
 #include <sys/mman.h>
 #include <linux/fb.h>
 #include <linux/fb.h>
@@ -40,8 +41,13 @@
 #include "eisl.h"
 
 
+static int formatter_open(int arglist, int th);
+static int formatter_finish(int arglist, int th);
+
 void init_exsubr(void)
 {
+    def_subr("FORMAT::OPEN-TEMP", formatter_open);
+    def_subr("FORMAT::FINISH-TEMP", formatter_finish);
     def_subr("RANDOM-REAL", f_random_real);
     def_subr("RANDOM", f_random);
     def_subr("SET-RANDOM", f_set_random);
@@ -261,6 +267,70 @@ int f_readed_array_list(int arglist, int th __unused)
     return (GET_PROP(arg1));
 }
 
+
+/* Keep formatter output beside the source so rename stays on one filesystem. */
+static int formatter_open(int arglist, int th)
+{
+    int file = car(arglist);
+    if (length(arglist) != 1 || !stringp(file))
+        error(ILLEGAL_ARGS, "formatter", arglist, th);
+
+    char *path = eisl_strcat(GET_NAME(file), ".tmp.XXXXXX");
+    int fd = mkstemp(path);
+    FILE *out = fd < 0 ? NULL : fdopen(fd, "w");
+    if (!out) {
+        if (fd >= 0) {
+            close(fd);
+            unlink(path);
+        }
+        free(path);
+        error(CANT_OPEN, "formatter", file, th);
+    }
+    int stream = make_stm(out, EISL_OUTPUT, path);
+    SET_PROP(stream, T);  /* Only formatter temporary streams can be committed. */
+    return stream;
+}
+
+/* A NIL backup means formatting was interrupted. Discard the partial file. */
+static int formatter_finish(int arglist, int th)
+{
+    int in = car(arglist), out = cadr(arglist), backup = caddr(arglist);
+    if (length(arglist) != 3 || !streamp(in) || !streamp(out) ||
+        GET_OPT(in) != EISL_INPUT || GET_OPT(out) != EISL_OUTPUT ||
+        GET_PROP(out) != T ||
+        GET_PROF(in) != EISL_OPEN || GET_PROF(out) != EISL_OPEN ||
+        (!nullp(backup) && !stringp(backup)))
+        error(ILLEGAL_ARGS, "formatter", arglist, th);
+
+    const char *file = GET_NAME(in), *temp = GET_NAME(out);
+    struct stat st;
+    int failed = ferror(GET_PORT(in)) || ferror(GET_PORT(out));
+    if (fstat(fileno(GET_PORT(in)), &st) != 0 ||
+        fchmod(fileno(GET_PORT(out)), st.st_mode & 0777) != 0)
+        failed = 1;
+    if (fclose(GET_PORT(out)) != 0)
+        failed = 1;
+    SET_PROF(out, EISL_CLOSE);
+    if (nullp(backup) || failed) {
+        unlink(temp);
+        if (failed && !nullp(backup))
+            error(CANT_MODIFY, "formatter", in, th);
+        return NIL;
+    }
+
+    const char *original = GET_NAME(backup);
+    if (rename(file, original) != 0) {
+        unlink(temp);
+        error(CANT_MODIFY, "formatter", backup, th);
+    }
+    if (rename(temp, file) != 0) {
+        unlink(temp);
+        if (rename(original, file) != 0)
+            error(CANT_MODIFY, "formatter restore", backup, th);
+        error(CANT_MODIFY, "formatter", in, th);
+    }
+    return T;
+}
 
 int f_system(int arglist, int th)
 {
@@ -555,6 +625,10 @@ int f_random(int arglist, int th)
 	error(WRONG_ARGS, "random", arglist, th);
 
     arg1 = car(arglist);
+    if (!numberp(arg1))
+	error(NOT_NUM, "random", arg1, th);
+    if (!IS_INTEGER(arg1) || GET_INT(arg1) <= 0)
+	error(ILLEGAL_ARGS, "random", arg1, th);
     n = GET_INT(arg1);
 
     return (make_int(rand() % n));
@@ -570,12 +644,10 @@ int f_set_random(int arglist, int th)
     arg1 = car(arglist);
     if (!numberp(arg1))
 	error(NOT_NUM, "set-random", arg1, th);
+    if (!IS_INTEGER(arg1) || GET_INT(arg1) < 0)
+	error(ILLEGAL_ARGS, "set-random", arg1, th);
 
     n = GET_INT(arg1);
-    if (n < 0) {
-	error(ILLEGAL_ARGS, "set-random", n, th);
-	return (0);
-    }
     srand(n);
     return (arg1);
 }
@@ -1443,12 +1515,11 @@ int f_untrace(int arglist, int th)
 	    trace_list = cdr(trace_list);
 	}
     } else {
-	while (!nullp(arglist)) {
-	    if (!symbolp(car(arglist)))
-		error(NOT_SYM, "untrace", car(arglist), th);
-	    SET_TR(car(arglist), 0);
-	    SET_TR(GET_CAR(car(arglist)), 0);
-	    arglist = cdr(arglist);
+	for (int ls = arglist; !nullp(ls); ls = cdr(ls)) {
+	    if (!symbolp(car(ls)))
+		error(NOT_SYM, "untrace", car(ls), th);
+	    SET_TR(car(ls), 0);
+	    SET_TR(GET_CAR(car(ls)), 0);
 	}
 	trace_list = remove_list(trace_list, arglist);
     }
@@ -1494,6 +1565,7 @@ int f_import(int arglist, int th)
 int f_defmodule(int arglist, int th __unused)
 {
     int arg1, arg2, exports;
+    bool save = ignore_topchk;
 
     arg1 = car(arglist);	/* module name */
     arg2 = cdr(arglist);	/* body */
@@ -1511,7 +1583,7 @@ int f_defmodule(int arglist, int th __unused)
 	eval(modulesubst(car(arg2), arg1, exports), 0);
 	arg2 = cdr(arg2);
     }
-    ignore_topchk = false;
+    ignore_topchk = save;
     return (T);
 }
 

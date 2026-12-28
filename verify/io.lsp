@@ -279,6 +279,22 @@ two lines." equal)
    (get-output-stream-string s))
  "a" equal)
 
+($test (let ((s (create-string-output-stream)))
+   (format s "A~CB" #\null)
+   (let ((text (get-output-stream-string s)))
+      (list (length text) (elt text 0) (elt text 1) (elt text 2)
+            (string= text "A") (get-output-stream-string s))))
+ (3 #\A #\null #\B nil "") equal)
+
+($test (let ((s (create-string-output-stream)))
+   (format-char s #\null)
+   (format-char s #\null)
+   (format s "日")
+   (let ((text (get-output-stream-string s)))
+      (format s "~A" text)
+      (convert (get-output-stream-string s) <list>)))
+ (#\null #\null #\日) equal)
+
 ;;;------------------------------------------------------------
 ;;; [function]
 ;;;

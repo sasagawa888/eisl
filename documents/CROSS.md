@@ -1,43 +1,36 @@
 # Cross
-Cross-reference tool
 
+`cross` reads a Lisp source file and lists functions, global variables and
+dynamic variables. Each row starts with a name, followed by the functions
+that call it or refer to it.
 
-# Usage 
+## Example
+
+Save the following source as `sample.lsp` in the current directory.
 
 ```lisp
-(import "cross")
+(defglobal base 10)
+(defdynamic offset 2)
+
+(defun value ()
+  (+ base (dynamic offset)))
+
+(defun total ()
+  (+ (value) (dynamic offset)))
 ```
 
-# Example 1
+Run the following commands in the REPL.
 
 ```
 > (import "cross")
 T
-> (cross "tests/lo.lsp")
+> (cross "sample.lsp")
 ---Function called-by---
-(TEST)
-(SOLVER TEST)
-(TEST1)
-(SOLVER-FAST TEST1)
-(COMBINATION SOLVER)
-(ZEROP COMBINATION PUSH-BUTTONS PUSH-BUTTONS-FAST PRINT-ANSWER SOLVER SOLVER-FAST)
-(1- COMBINATION PUSH-BUTTONS-FAST)
-(LOGIOR COMBINATION SOLVER-FAST)
-(ASH COMBINATION PUSH-BUTTONS SOLVER-FAST)
-(PUSH-BUTTONS SOLVER SOLVER-FAST)
-(LOGTEST PUSH-BUTTONS)
-(LOGXOR PUSH-BUTTONS PUSH-BUTTONS-FAST SOLVER-FAST)
-(1+ PUSH-BUTTONS PRINT-ANSWER SOLVER)
-(PUSH-BUTTONS-FAST)
-(LOGAND PUSH-BUTTONS-FAST)
-(LOGCOUNT PUSH-BUTTONS-FAST)
-(PRINT-ANSWER SOLVER SOLVER-FAST)
-(LOGBITP PRINT-ANSWER SOLVER-FAST)
-(PRINC PRINT-ANSWER)
-(TERPRI PRINT-ANSWER SOLVER-FAST)
+(VALUE TOTAL)
+(TOTAL)
 ---Global-var referrd-by---
+(BASE VALUE)
 ---Dynamic-var refferd-by---
+(OFFSET VALUE TOTAL)
 T
-> 
-
 ```

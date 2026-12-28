@@ -204,7 +204,7 @@ void print_big(int x)
 
     if (get_sign(x) == -1) {
 	if (outbuf) {
-	    strcat(outbuf, "-");
+	    append_str(output_stream, "-");
 	} else {
 	    fputc('-', GET_PORT(output_stream));
 	}
@@ -217,7 +217,7 @@ void print_big(int x)
 	fprintf(GET_PORT(output_stream), "%d", bigcell[y]);
     } else {
 	sprintf(tmp, "%d", bigcell[y]);
-	strcat(outbuf, tmp);
+	append_str(output_stream, tmp);
     }
 
     y--;
@@ -228,7 +228,7 @@ void print_big(int x)
 	    fprintf(GET_PORT(output_stream), "%09d", bigcell[y]);
 	} else {
 	    sprintf(tmp, "%09d", bigcell[y]);
-	    strcat(outbuf, tmp);
+	    append_str(output_stream, tmp);
 	}
 	y--;
 	len--;

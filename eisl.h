@@ -455,6 +455,9 @@ static inline bool SAME_NAME(int addr1, int addr2)
 {
     REQUIRE(CELLRANGE(addr1) && CELLRANGE(addr2) &&
 	    heap[addr1].name != NULL && heap[addr2].name != NULL);
+    if (GET_TAG(addr1) == STR && GET_TAG(addr2) == STR)
+        return GET_CDR(addr1) == GET_CDR(addr2) &&
+            memcmp(GET_NAME(addr1), GET_NAME(addr2), GET_CDR(addr1)) == 0;
     return (strcmp(heap[addr1].name, heap[addr2].name) == 0);
 }
 
@@ -506,41 +509,45 @@ static inline int IDX2R(int i, int j, int ld)
     return (i * ld + j);
 }
 
-static inline void append_str(int output_stream, const char *from)
+/* CDR holds the byte count, including any embedded NUL characters. */
+static inline void append_bytes(int stream, const char *from, size_t len)
 {
-    char *to = GET_NAME(output_stream);
-    size_t len_to = strlen(to);
-    size_t len_from = strlen(from);
+    char *to = GET_NAME(stream);
+    size_t pos = GET_CDR(stream);
+    size_t remain = STRSIZE - pos - 1;
 
-    size_t remain = STRSIZE - len_to - 1;
-
-    if (remain > 0) {
-        size_t copy_len = (len_from < remain) ? len_from : remain;
-        memcpy(to + len_to, from, copy_len);
-        to[len_to + copy_len] = '\0';
-    }
-
-    SET_PROP(output_stream, GET_PROP(output_stream) + len_from);
+    if (len > remain)
+        len = remain;
+    memcpy(to + pos, from, len);
+    to[pos + len] = NUL;
+    SET_CDR(stream, pos + len);
+    SET_PROP(stream, GET_PROP(stream) + len);
 }
 
-static inline void output_str(int output_stream, const char *from)
+static inline void append_str(int stream, const char *from)
 {
-    if (GET_OPT(output_stream) != EISL_OUTSTR) {
-	fputs(from, GET_PORT(output_stream));
-    } else {
-	append_str(output_stream, from);
-    }
+    append_bytes(stream, from, strlen(from));
 }
 
-static inline void output_char(int output_stream, char c)
+static inline void output_bytes(int stream, const char *from, size_t len)
 {
-    if (GET_OPT(output_stream) != EISL_OUTSTR) {
-	fputc(c, GET_PORT(output_stream));
-    } else {
-	stream_str[0] = c;
-	stream_str[1] = '\0';
-	append_str(output_stream, stream_str);
-    }
+    if (GET_OPT(stream) != EISL_OUTSTR)
+        fwrite(from, 1, len, GET_PORT(stream));
+    else
+        append_bytes(stream, from, len);
+}
+
+static inline void output_str(int stream, const char *from)
+{
+    output_bytes(stream, from, strlen(from));
+}
+
+static inline void output_char(int stream, char c)
+{
+    if (GET_OPT(stream) != EISL_OUTSTR)
+        fputc(c, GET_PORT(stream));
+    else
+        append_bytes(stream, &c, 1);
 }
 
 
@@ -761,6 +768,7 @@ enum {
 
 double getETime(void);
 int readc(void);
+int readc_internal(bool quit_on_eof);
 int absolute(int x);
 int add_sym(const char *name, int index);
 int adaptp(int varlist, int arglist);
@@ -1262,6 +1270,7 @@ int make_method(int x);
 int makenum(int num);
 int make_socket(int sockfd, int type, const char *name, int listenfd);
 int make_str(const char *string);
+int make_str_n(const char *string, size_t len);
 int make_stm(FILE * port, int type, const char *name);
 int make_sym(const char *pname);
 int make_sym1(const char *pname);

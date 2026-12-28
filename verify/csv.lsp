@@ -1,0 +1,30 @@
+(import "test")
+(import "csv")
+
+(defun csv-records (text)
+  (let ((s (create-string-input-stream text)))
+    (unwind-protect (parse-csv s) (close s))))
+
+($test (csv-records "") nil)
+($test (csv-records ",-3.5,+4.5,,1e3,-1.25E-2,")
+       (("" -3.5 4.5 "" 1000.0 -0.0125 "")))
+(let ((quote-char (create-string 1 #\")))
+  ($assert (csv-records "\"New York\",\"a,b\",\"a\"\"b\",\"日本語\"")
+           (list (list "New York" "a,b" (string-append "a" quote-char "b") "日本語"))))
+($test (csv-records "\"\", \"2005\", 2005") (("" "2005" 2005)))
+($test (csv-records (string-append "1" (create-string 1 #\return)
+                                   (create-string 2 #\newline) "2"))
+       ((1) nil (2)))
+(let ((text (string-append "one" (create-string 1 #\newline) "two")))
+  ($assert (csv-records (string-append "\"" text "\",3"))
+           (list (list text 3))))
+
+(let ((s (open-input-file "tests/test.csv")))
+  ($test (elt (read-csv s) 0) "Month")
+  ($test (read-csv s) ("May" 0.1 0 0 1 1 0 0 0 2 0 0 0))
+  (close s))
+
+($error (csv-records "\"unterminated") <simple-error>)
+($error (csv-records "\"closed\"x") <simple-error>)
+
+($finish-tests)

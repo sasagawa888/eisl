@@ -6,9 +6,9 @@
 | (atom x)              | is x not cons? return T or NIL                 |
 | (eval x)              | evaluate s-expression x                        |
 | (nconc x y)           | append list x and list y  destructively        |
-| (random n)            | random-integer from 0 to n                     |
+| (random n)            | Return a random integer in [0, n). Requires a positive fixnum. |
 | (random-real)         | random-float-number from 0 to 1                |
-| (set-random n)        | set random seed to non-negative number n       |
+| (set-random n)        | Set the random seed to a non-negative fixnum n and return n. |
 | (gbc)                 | invoke garbage collection.                     |
 | (gbc t)               | display message when invoke GC.                |
 | (gbc nil)             | not display message when invoke GC.            |

@@ -975,7 +975,7 @@ int copy(int x)
     else if (charp(x))
 	return (make_char(GET_NAME(x)));
     else if (stringp(x))
-	return (make_str(GET_NAME(x)));
+	return (make_str_n(GET_NAME(x), GET_CDR(x)));
     else if (instancep(x))
 	return (copy_instance(x));
     else if (listp(x))
@@ -1028,7 +1028,7 @@ int remove_list(int x, int y)
     if (nullp(x))
 	return (NIL);
     else if (member(car(x), y))
-	return (cdr(x));
+	return (remove_list(cdr(x), y));
     else
 	return (cons(car(x), remove_list(cdr(x), y)));
 }
@@ -1260,7 +1260,7 @@ int substr(int x, int s, int e)
 
     }
     str[j] = NUL;
-    int res = make_str(str);
+    int res = make_str_n(str, j);
     free(str);
     return res;
 }
@@ -1290,7 +1290,7 @@ int string_length(int addr)
     str = GET_NAME(addr);
     pos = 0;
     n = 0;
-    while (str[pos] != NUL) {
+    while (pos < GET_CDR(addr)) {
 	n++;
 	pos = pos + utf8_size(str[pos]);
     }
@@ -1305,7 +1305,7 @@ int string_ref(int x, int y)
 
     pos = 0;
     y1 = 0;
-    while (STRING_REF(x, pos) != NUL) {
+    while (pos < GET_CDR(x)) {
 	if (GET_INT(y) == y1) {
 	    if (isUni2(STRING_REF(x, pos))) {
 		str[0] = STRING_REF(x, pos);
@@ -1383,14 +1383,14 @@ int string_set(int x, int y, int z)
     new = GET_NAME(z);
     pos = 0;
     y1 = 0;
-    while (old[pos] != NUL) {
+    while (pos < GET_CDR(x)) {
 	olen = utf8_size(old[pos]);
 	if (GET_INT(y) == y1) {
-	    nlen = (int) strlen(new);
+	    nlen = utf8_size(new[0]);
 	    if (nlen == olen) {
 		memcpy(heap[x].name + pos, new, nlen);
 	    } else {
-		len = (int) strlen(old);
+		len = GET_CDR(x);
 		buf = malloc(len - olen + nlen + 1);
 		if (buf == NULL)
 		    error(MALLOC_OVERF, "string_set", NIL, 0);
@@ -1400,6 +1400,7 @@ int string_set(int x, int y, int z)
 		       len - pos - olen + 1);
 		free(heap[x].name);
 		heap[x].name = buf;
+		SET_CDR(x, len - olen + nlen);
 	    }
 	    return (z);
 	}

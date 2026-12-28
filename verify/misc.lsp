@@ -68,4 +68,40 @@
 ;;;
 ($test (< 0 (internal-time-units-per-second)) t)
 
+;;; Removing selected functions must allow tracing them again.
+(defun trace-first (x) x)
+(defun trace-second (x) x)
+(defun trace-third (x) x)
+(trace trace-first)
+(untrace trace-first)
+($test (trace) nil)
+(trace trace-first trace-second trace-third)
+(untrace trace-first trace-third)
+($test (trace) (trace-second))
+(untrace)
+($test (trace) nil)
+
+;;; Random bounds and seeds must be fixnums.
+($test (random 1) 0)
+($test (set-random 0) 0)
+($test (set-random 999999999) 999999999)
+($test (let ((n (random 999999999)))
+          (and (fixnump n) (<= 0 n) (< n 999999999))) t)
+($test (progn
+          (set-random 42)
+          (let ((first (list (random 1000) (random-real))))
+             (set-random 42)
+             (equal first (list (random 1000) (random-real))))) t)
+($error (random 0) <program-error>)
+($error (random -1) <program-error>)
+($error (set-random -1) <program-error>)
+($error (random 'x) <domain-error>)
+($error (set-random 'x) <domain-error>)
+($error (random 1.5) <program-error>)
+($error (set-random 1.5) <program-error>)
+($error (random 1000000000) <program-error>)
+($error (set-random 1000000000) <program-error>)
+($error (random 1000000000000000000) <program-error>)
+($error (set-random 1000000000000000000) <program-error>)
+
 ($finish-tests)

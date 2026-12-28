@@ -814,14 +814,23 @@ int make_arr(int ls, int obj)
 
 int make_str(const char *string)
 {
+    return make_str_n(string, strlen(string));
+}
+
+/* A string's CDR counts bytes, excluding the trailing C terminator. */
+int make_str_n(const char *string, size_t len)
+{
     int addr;
 
     addr = freshcell();
     SET_TAG(addr, STR);
-    heap[addr].name = eisl_strdup(string);
+    heap[addr].name = malloc(len + 1);
     if (heap[addr].name == NULL) {
 	error(MALLOC_OVERF, "make_str", NIL, 0);
     }
+    memcpy(heap[addr].name, string, len);
+    heap[addr].name[len] = NUL;
+    SET_CDR(addr, len);
     SET_AUX(addr, cstring);	/* class string */
     return (addr);
 }

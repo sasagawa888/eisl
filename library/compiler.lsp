@@ -252,8 +252,7 @@ defgeneric compile
     (defglobal file-name-and-ext nil)
     (defglobal lambda-count 0)
     (defglobal lambda-nest 0)
-    (defglobal lambda-root 0)
-    (defglobal lambda-history nil)
+    (defglobal boxed-vars nil)
     (defglobal lambda-immediate 0)
     (defglobal let*-conv-env nil)
     (defglobal c-lang-option nil)
@@ -284,8 +283,7 @@ defgeneric compile
                                    (close instream))
                                (setq lambda-nest 0)
                                (setq lambda-count 0)
-                               (setq lambda-root 0)
-                               (setq lambda-history nil)
+                               (setq boxed-vars nil)
                                (setq lambda-immediate 0)
                                (eisl-ignore-toplevel-check nil)))
         t)
@@ -560,7 +558,7 @@ defgeneric compile
               ((eq (car x) 'import) (comp-import x))
               (t (comp code4 x nil nil nil nil t nil nil)
                  (format code4 ";")))
-        (setq lambda-history nil))
+        (setq boxed-vars nil))
 
     ;; x object to compile
     ;; env environment (local variables)
@@ -614,35 +612,13 @@ defgeneric compile
                (format stream ",")
                (list-to-c1 stream (eisl-readed-array-list x))
                (format stream ")"))
-              ((and (symbolp x) clos)
-               ;;closure has free-variable
+              ((symbolp x)
                (cond ((eq x nil) (format stream "NIL"))
                      ((eq x t) (format stream "T"))
                      ((member x clos)
-                      (format stream "Fnth(")
-                      (format-integer stream (position x clos) 10)
-                      (format stream ",Fcdr(Fmakesym(\"~A" (lambda-name-with-root name))
-                      (format stream "\")))"))
-                     ((member x env) (format stream (convert (conv-name x) <string>)))
-                     (t (format stream "Fcdr(Fmakesym(\"")
-                        (format stream (convert x <string>))
-                        (format stream "\"))"))))
-              ((and (symbolp x) (not clos))
-               ;;closure does not have free-variable
-               (cond ((eq x nil) (format stream "NIL"))
-                     ((eq x t) (format stream "T"))
-                     ((member x env) 
-                      (cond ((free-variable-in-history-p x lambda-history)
-                            ;; free-variable in out of lambda
-                              (let* ((history (free-variable-in-history-p x lambda-history))
-                                     (root (car history))
-                                     (free (cdr history)))
-                                 (format stream "Fnth(")
-                                 (format-integer stream (position x free) 10)
-                                 (format stream ",Fcdr(Fmakesym(\"~A" root)
-                                 (format stream "\")))")))
-                            ;; normal local variable
-                            (t (format stream (convert (conv-name x) <string>)))))
+                      (format stream "Fcar(Fnth(~D,closure_env))" (position x clos)))
+                     ((member x boxed-vars) (format stream "Fcar(box_~A)" (conv-name x)))
+                     ((member x env) (format stream "~A" (conv-name x)))
                      ((member x builtin-class)
                       (format stream "Fmakesym(\"")
                       (format stream (convert x <string>))
@@ -661,7 +637,7 @@ defgeneric compile
                         (format stream "Fcdr(Fmakesym(\"")
                         (format stream (convert x <string>))
                         (format stream "\"))"))))
-              ((and (consp x) (eq (car x) 'lambda)) (comp-lambda x env global))
+              ((and (consp x) (eq (car x) 'lambda)) (comp-lambda stream x env clos))
               ((and (consp x) (macrop (car x)))
                (comp stream
                      (macroexpand-1 x)
@@ -903,30 +879,33 @@ defgeneric compile
         (comp-defun2 x)
         (comp-defun3 x))
 
-    ;;create lambda as SUBR and invoke the SUBR.
-    (defun comp-lambda (x env global)
+    ;; Each closure passes its environment as a hidden first argument.
+    (defun comp-lambda (stream x env outer)
         (unless (listp (elt x 1)) (error* "lambda: not list" (elt x 1)))
         (when (null (cdr (cdr x))) (error* "lambda: not exist body" x))
         (setq lambda-nest (+ lambda-nest 1))
-        (cond ((= lambda-nest 1) (setq lambda-root lambda-count)))
         (let* ((name (lambda-name))
                (args (elt x 1))
                (body (cdr (cdr x)))
                (free (find-free-variable body args env))
-               (stream (lambda-stream-caller global)) )
-            (comp-lambda0 x name)
-            (comp-lambda1 x name)
-            (comp-lambda2 body env args name free)
+               (originals (remove '&rest (remove ':rest generic-args)))
+               (capture (or free originals))
+               (params (if capture (cons (convert "closure_env" <symbol>) args) args))
+               (form (cons 'lambda (cons params body)))
+               (saved boxed-vars))
+            (setq boxed-vars nil)
+            (comp-lambda0 form name)
+            (comp-lambda1 form name)
+            (comp-lambda2 body env params name free originals)
             (comp-lambda3 name)
-            ;; only root lambda has free-variable-list
-            (cond ((= lambda-nest 1)
-                   (format stream "({Fset_cdr(Fmakesym(\"~A\")," name)
-                   (free-variable-list stream free)
-                   (format stream ");Fcar(Fmakesym(\"~A\"));})" name)
-                   (setq lambda-history (cons (cons name free) lambda-history)))
-                  (t (format stream "({Fcar(Fmakesym(\"~A\"));})" name)))
+            (setq boxed-vars saved)
+            (if capture (format stream "Fmake_closure("))
+            (format stream "Fcar(Fmakesym(\"~A\"))" name)
+            (when capture
+                (format stream ",")
+                (free-variable-list stream free originals outer)
+                (format stream ")"))
             (setq lambda-nest (- lambda-nest 1))))
-
 
     (defun lambda-name ()
         (let ((name
@@ -937,16 +916,10 @@ defgeneric compile
            (setq lambda-count (+ lambda-count 1))
            name))
     
-    ;; abcd12 -> abcd3 when lambda-root is 3
-    ;; innested lambda free-variables are saved in root lambda
-    ;; so,generate root-lambda-name from current state.
-    (defun lambda-name-with-root (name)
-        (let ((count-length (length (convert (- lambda-count 1) <string>)))
-              (name-str (convert name <string>)))
-            (convert (string-append  (cutstring name-str count-length)
-                                     (convert lambda-root <string>))
-                     <symbol>)))
-    
+    ;; Leave the indices of unshadowed closure slots unchanged.
+    (defun mask-bindings (bindings args)
+        (mapcar (lambda (v) (if (member v args) nil v)) bindings))
+
     ;; ({int res;int lambdaN(arg1 arg2 ...){res=body1;res=body2...;return(res);
     ;;     res=lambdaN(val1,var2...);res})
     (defun comp-immediate-lambda (stream x env args tail name global test clos)
@@ -954,16 +927,23 @@ defgeneric compile
                (arg (elt lam 1))
                (body (cdr (cdr lam)))
                (val (cdr x))
+               (saved boxed-vars)
+               (outer (mask-bindings boxed-vars arg))
+               (visible (mask-bindings clos arg))
                (immediate-name (string-append "lambda" (convert lambda-immediate <string>))))
             (setq lambda-immediate (+ lambda-immediate 1))
             (format stream "({int res;int ~A" immediate-name)
             (gen-arg2 stream arg)
             (format stream "{")
+            (setq boxed-vars outer)
+            (gen-boxes stream arg body)
             (for ((body1 body (cdr body1)))
                  ((null body1))
                  (format stream "res=")
-                 (comp stream (car body1) (append arg env) args tail name global test clos)
+                 (comp stream (car body1) (append arg env) args tail name global test visible)
                  (format stream ";"))
+            (gen-box-pops stream outer)
+            (setq boxed-vars saved)
             (format stream "return(res);};res=~A(" immediate-name)
             (for ((val1 val (cdr val1)))
                  ((null val1))
@@ -1109,7 +1089,8 @@ defgeneric compile
            (cond ((has-tail-recur-p (macroexpand-all body) name)
                   (format-object code2 (conv-name name) nil)
                   (format code2 "loop:~% if(exit_flag == 1){exit_flag = 0; Fjump_to_repl();}")))
-           (cond ((not optimize-enable) (gen-shelterpush code2 args) (gen-checkgc)))
+           (cond ((not optimize-enable) (gen-shelterpush code2 args) (gen-checkgc code2)))
+           (gen-boxes code2 args body)
            (for ((body1 body (cdr body1)))
                 ((null (cdr body1))
                  (if (and (not (not-need-res-p (car body1)))
@@ -1118,6 +1099,7 @@ defgeneric compile
                  (comp code2 (car body1) args args t name nil nil nil)
                  (if (not (not-need-colon-p (car body1)))
                     (format code2 ";~%"))
+                 (end-boxes code2 nil)
                  (if (not optimize-enable)
                     (gen-shelterpop code2 (reverse args)))
                  (format code2 "return(res);}~%") )
@@ -1125,7 +1107,7 @@ defgeneric compile
                 (if (not (not-need-colon-p (car body1)))
                     (format code2 ";~%")))))
 
-    (defun comp-lambda2 (body env args name clos)
+    (defun comp-lambda2 (body env args name clos originals)
         (let ((stream (lambda-stream-callee))
               (save volatile-enable) )
            (setq volatile-enable (has-exit-p (macroexpand-all body)))
@@ -1137,12 +1119,17 @@ defgeneric compile
                   (format-object stream (conv-name name) nil)
                   (format stream "loop:~%")))
            (gen-shelterpush stream args)
+           (gen-boxes stream args body)
+           (for ((ls originals (cdr ls)) (i (length clos) (+ i 1)))
+                ((null ls))
+                (format stream "int ~Acopy = Fnth(~D,closure_env);~%" (conv-name (car ls)) i))
            (for ((body1 body (cdr body1)))
                 ((null (cdr body1))
                  (if (not (not-need-res-p (car body1)))
                     (format stream "res = "))
                  (comp stream (car body1) (append args env) args nil name nil nil clos)
                  (format stream ";~%")
+                 (end-boxes stream nil)
                  (gen-shelterpop stream (reverse args))
                  (setq volatile-enable save)
                  (format stream "return(res);}~%") )
@@ -1158,14 +1145,33 @@ defgeneric compile
               ((= lambda-nest 3) code7)
               (t (error* "lambda: over nesting" lambda-nest))))
 
-    (defun lambda-stream-caller (global)
-        (cond (global code4)
-              ((= lambda-nest 1) code2)
-              ((= lambda-nest 2) code5)
-              ((= lambda-nest 3) code6)
-              (t (error* "lambda: over nesting" lambda-nest))))
+    ;; Find bindings captured by a lambda before emitting the enclosing body.
+    (defun captured-vars (x vars)
+        (cond ((atom x) nil)
+              ((eq (car x) 'quote) nil)
+              ((and (eq (car x) 'lambda) (consp (cdr x)))
+               (find-free-variable1 (cdr (cdr x)) (elt x 1) vars))
+              (t (append (captured-vars (car x) vars)
+                         (captured-vars (cdr x) vars)))))
 
-    ;;for lambda find free-variable. 
+    ;; One mutable cell per captured binding, shared by sibling closures.
+    (defun gen-boxes (stream vars body)
+        (for ((ls (find-free-variable2 (captured-vars body vars)) (cdr ls)))
+             ((null ls))
+             (let ((v (conv-name (car ls))))
+                (format stream "int box_~A=Flist1(~A);Fpshelterpush(box_~A,th);~%" v v v))
+             (setq boxed-vars (cons (car ls) boxed-vars))))
+
+    (defun gen-box-pops (stream saved)
+        (for ((ls boxed-vars (cdr ls)))
+             ((eq ls saved))
+             (format stream "Fpshelterpop(th);~%")))
+
+    (defun end-boxes (stream saved)
+        (gen-box-pops stream saved)
+        (setq boxed-vars saved))
+
+    ;;for lambda find free-variable.
     (defun find-free-variable (x args env)
         (find-free-variable2 (find-free-variable1 x args env)))
 
@@ -1174,6 +1180,9 @@ defgeneric compile
               ((and (symbolp x) (not (member x args)) (member x env))
                (list x))
               ((atom x) nil)
+              ((eq (car x) 'quote) nil)
+              ((and (eq (car x) 'lambda) (consp (cdr x)))
+               (find-free-variable1 (cdr (cdr x)) (append (elt x 1) args) env))
               (t
                (append (find-free-variable1 (car x) args env)
                        (find-free-variable1 (cdr x) args env)))))
@@ -1184,34 +1193,22 @@ defgeneric compile
               ((member (car x) (cdr x)) (find-free-variable2 (cdr x)))
               (t (cons (car x) (find-free-variable2 (cdr x))))))
     
-    ;;lambda-history is used in following code.
-    ;;(defun foo (x)
-    ;;(let ((a 0))
-    ;;    ((lambda (x) (setq a x)) x)
-    ;;    a))
-    ;;variable a has a side effect. 
-    ;;lambda-history save lambda-root symbol and free-variables
-    ;;avobe case history is (lambda-name a)
-    (defun free-variable-in-history-p (x history)
-        (cond ((null history) nil)
-              ((member x (cdr (car history))) (car history))
-              (t (free-variable-in-history-p x (cdr history)))))
-               
-
-    
-    ;;create free-variable list to set lambda-name symbol
-    (defun free-variable-list (stream x)
-        (cond ((null x) (format stream "NIL"))
-              (t (format stream "Fcons(~A," (conv-name (car x)))
-                 (free-variable-list stream (cdr x))
+    ;; Nested closures reuse the binding cell, not a copy of its value.
+    (defun free-variable-list (stream x originals outer)
+        (cond ((and (null x) (null originals)) (format stream "NIL"))
+              ((null x)
+               (format stream "Fcons(~Acopy," (conv-name (car originals)))
+               (free-variable-list stream nil (cdr originals) outer)
+               (format stream ")"))
+              (t (format stream "Fcons(")
+                 (cond ((member (car x) outer)
+                        (format stream "Fnth(~D,closure_env)" (position (car x) outer)))
+                       ((member (car x) boxed-vars)
+                        (format stream "box_~A" (conv-name (car x))))
+                       (t (format stream "Flist1(~A)" (conv-name (car x)))))
+                 (format stream ",")
+                 (free-variable-list stream (cdr x) originals outer)
                  (format stream ")"))))
-
-    ;; find free-variable outer lambda
-    ;; free-var  ((v1 v2 .. lambda-sym1)(v1 v2 .. lambda-sym2)...)
-    (defun find-free-variable-outer-lambda (x free-var)
-        (cond ((null free-var) nil)
-              ((member x (car free-var)) (car free-var))
-              (t (find-free-variable-outer-lambda x (cdr free-var)))))
 
     (defun comp-defgeneric2 (x)
         (let* ((name0 (elt x 1))
@@ -1231,7 +1228,7 @@ defgeneric compile
             (format code2 "int res=20000000,gst=0;~%")
             (gen-shelterpush code2 args)
             (gen-arg2-copy code2 args)
-            (gen-checkgc)
+            (gen-checkgc code2)
             (comp-defgeneric-body method)
             (gen-shelterpop code2 (reverse args))
             (format code2
@@ -1305,7 +1302,9 @@ defgeneric compile
                                                             nil)))
                      (format code2 ")~%{")
                      (gen-method-start code2 priority)
+                     (gen-boxes code2 generic-args body)
                      (comp-defgeneric-body1 body (varlis-to-lambda-args varlis))
+                     (end-boxes code2 nil)
                      (gen-method-end code2 priority)
                      (cond ((or (= priority around)
                                 (and (= priority primary)
@@ -1354,14 +1353,25 @@ defgeneric compile
     (defun comp-call-next-method (stream env args tail name global test clos)
         (format stream "({int res=20000000,gst=0;")
         (let ((save1 rest-method)
-              (save2 caller-priority) )
+              (save2 caller-priority)
+              (saved boxed-vars))
+           (setq boxed-vars nil)
            (if (not (null rest-method))
                (setq rest-method (cdr rest-method)))
-           (comp-call-next-method-set-original-argument stream env args tail name global test clos)
-           (comp-call-next-method1 stream env args tail name global test clos)
-           (comp-call-next-method-restore-argument stream env args tail name global test clos)
+           (cond ((> lambda-nest 0)
+                  ;; The next method has its own bindings, even if the lambda
+                  ;; also refers to the changed values of these parameters.
+                  (for ((ls (remove '&rest (remove ':rest generic-args)) (cdr ls)))
+                       ((null ls))
+                       (format stream "int ~A = ~Acopy;~%" (conv-name (car ls)) (conv-name (car ls))))
+                  (comp-call-next-method1 stream generic-args args tail name global test nil))
+                 (t
+                  (comp-call-next-method-set-original-argument stream env args tail name global test clos)
+                  (comp-call-next-method1 stream env args tail name global test clos)
+                  (comp-call-next-method-restore-argument stream env args tail name global test clos)))
            (format stream "if(res==20000000) FILOSerror(Fmakesym(\"CALL-NEXT-METHOD\"),NIL);~%")
            (format stream "res;})~%")
+           (setq boxed-vars saved)
            (setq rest-method save1)
            (setq caller-priority save2)))
 
@@ -1424,6 +1434,7 @@ defgeneric compile
                                (gen-method-start stream priority)
                                (setq caller-priority priority)
                                (setq method-args varlis)
+                               (gen-boxes stream generic-args body)
                                (comp-call-next-method2 body
                                                        (varlis-to-lambda-args varlis)
                                                        stream
@@ -1434,6 +1445,7 @@ defgeneric compile
                                                        global
                                                        test
                                                        clos)
+                               (end-boxes stream nil)
                                (setq method-args save-args)
                                (setq caller-priority save)
                                (gen-method-end stream priority)
@@ -1733,8 +1745,8 @@ defgeneric compile
                            (conv-name (car ls1))))))
 
     ;;Fcheckgbc();
-    (defun gen-checkgc ()
-        (format code2 "Fcheckgbc(th);~%"))
+    (defun gen-checkgc (stream)
+        (format stream "Fcheckgbc(th);~%"))
 
     (defun comp-if (stream x env args tail name global test clos)
         (unless (or (= (length x) 3) (= (length x) 4))
@@ -1909,6 +1921,7 @@ defgeneric compile
                 (format stream "temp~D = " m)
                 (comp stream (car ls) env args nil name global test clos)
                 (format stream ";~%"))
+           (gen-box-pops stream nil)
            (if (not optimize-enable)
                (gen-shelterpop stream args))
            (cond ((>= n 0)
@@ -2056,7 +2069,7 @@ defgeneric compile
     ;;labels syntax. flet syntax is same as labels
     (defun comp-labels (stream x env args tail name global test clos)
         (format stream "({int res;")
-        (comp-labels0 (elt x 1))
+        (comp-labels0 stream (elt x 1))
         (comp-labels1 stream (elt x 1) env args tail name global test clos)
         (for ((body1 (cdr (cdr x)) (cdr body1)))
              ((null body1)
@@ -2068,7 +2081,7 @@ defgeneric compile
              (format stream ";~%")))
 
     ;;regist-lables-name
-    (defun comp-labels0 (x)
+    (defun comp-labels0 (stream x)
         (cond ((null x) t)
               (t (when (< (length (car x)) 3)
                        (error* "labels: illegal form" (car x)))
@@ -2080,11 +2093,11 @@ defgeneric compile
                        (cons (cons (elt (car x) 0)
                              (count-args (elt (car x) 1)))
                              function-arg))
-                 (format code2 "auto int ")
-                 (format-object code2 (conv-name (elt (car x) 0)) nil)
-                 (gen-arg2 code2 (elt (car x) 1))
-                 (format code2 ";")
-                 (comp-labels0 (cdr x)))))
+                 (format stream "auto int ")
+                 (format-object stream (conv-name (elt (car x) 0)) nil)
+                 (gen-arg2 stream (elt (car x) 1))
+                 (format stream ";")
+                 (comp-labels0 stream (cdr x)))))
 
     (defun comp-labels1 (stream x env args tail name global test clos)
         (cond ((null x) t)
@@ -2097,33 +2110,40 @@ defgeneric compile
                 (error* "labels: not symbol" (elt x 0)))
         (unless (listp (elt x 1)) (error* "labels: not list" (elt x 1)))
         (when (null (cdr (cdr x))) (error* "labels: not exist body" x))
-        (let ((local-name (elt x 0))
-              (args (elt x 1))
-              (body (cdr (cdr x))) )
-           (format code2 "int ")
-           (format-object code2 (conv-name local-name) nil)
+        (let* ((local-name (elt x 0))
+               (args (elt x 1))
+               (saved boxed-vars)
+               (outer (mask-bindings boxed-vars args))
+               (visible (mask-bindings clos args))
+               (body (cdr (cdr x))) )
+           (format stream "int ")
+           (format-object stream (conv-name local-name) nil)
            (if (not optimize-enable)
-               (gen-arg2 code2 args)
-               (type-gen-arg2 code2 args (local-argument-type name local-name)))
-           (format code2 "{~%")
-           (format code2 "int res;~%")
+               (gen-arg2 stream args)
+               (type-gen-arg2 stream args (local-argument-type name local-name)))
+           (format stream "{~%")
+           (format stream "int res;~%")
            (cond ((and (not optimize-enable) (has-tail-recur-p body local-name))
                   ;;for tail recursive tempn var;
                   (gen-arg3 stream (length args)))
                  ((and optimize-enable (has-tail-recur-p body local-name))
                   (type-gen-arg3 stream (length args) (local-argument-type name local-name))))
            (cond ((has-tail-recur-p body local-name)
-                  (format-object code2 (conv-name local-name) nil)
-                  (format code2 "loop:~%")))
-           (cond ((not optimize-enable) (gen-shelterpush code2 args) (gen-checkgc)))
+                  (format-object stream (conv-name local-name) nil)
+                  (format stream "loop:~%")))
+           (cond ((not optimize-enable) (gen-shelterpush stream args) (gen-checkgc stream)))
+           (setq boxed-vars outer)
+           (gen-boxes stream args body)
            (for ((body1 body (cdr body1)))
                 ((null body1)
+                 (gen-box-pops stream outer)
+                 (setq boxed-vars saved)
                  (if (not optimize-enable)
-                    (gen-shelterpop code2 (reverse args)))
-                 (format code2 "return(res);}~%") )
+                    (gen-shelterpop stream (reverse args)))
+                 (format stream "return(res);}~%") )
                 (if (not (not-need-res-p (car body1)))
-                    (format code2 "res = "))
-                (comp code2
+                    (format stream "res = "))
+                (comp stream
                       (car body1)
                       (append args env)
                       args
@@ -2131,8 +2151,8 @@ defgeneric compile
                       name
                       global
                       test
-                      clos)
-                (format code2 ";~%"))))
+                      visible)
+                (format stream ";~%"))))
 
     
 
@@ -2146,13 +2166,14 @@ defgeneric compile
 
     (defun comp-let (stream x env args tail name global test clos)
         (unless (listp (elt x 1)) (error* "let: not list" (elt x 1)))
-        (let* ((vars1 (elt x 1))
+        (let* ((saved boxed-vars)
+              (vars1 (elt x 1))
               (var2 (mapcar #'car vars1))
               (var1 (subst var2))
               (vars (mapcar (lambda (v f) (cons v (cdr f))) var1 vars1))
               (body (alpha-conv (cdr (cdr x)) var2 var1)))
         (format stream "({int res;")
-        (comp-let1 stream vars env args tail name global test clos)
+        (comp-let1 stream vars env args tail name global test clos body)
         (for ((body1 body (cdr body1)))
              ((null (cdr body1))
               (if (and (not (tailcallp (car body1) tail name))
@@ -2169,6 +2190,7 @@ defgeneric compile
                    clos)
               (if (not (not-need-colon-p (car body1)))
                  (format stream ";~%"))
+              (end-boxes stream saved)
               (format stream "res;})~%") )
              (comp stream
                    (car body1)
@@ -2233,7 +2255,9 @@ defgeneric compile
 
     (defun comp-let* (stream x env args tail name global test clos)
         (unless (listp (elt x 1)) (error* "let*: not list" (elt x 1)))
-        (setq x (alpha-conv-let* x))
+        (comp-let*-body stream (alpha-conv-let* x) env args tail name global test clos boxed-vars))
+
+    (defun comp-let*-body (stream x env args tail name global test clos saved)
         (format stream "({int res;")
         (comp-let1 stream
                    (elt x 1)
@@ -2243,7 +2267,7 @@ defgeneric compile
                    name
                    global
                    test
-                   clos)
+                   clos (cdr (cdr x)))
         (for ((body1 (cdr (cdr x)) (cdr body1)))
              ((null (cdr body1))
               (if (and (not (tailcallp (car body1) tail name))
@@ -2260,6 +2284,7 @@ defgeneric compile
                    clos)
               (if (not (not-need-colon-p (car body1)))
                  (format stream ";~%"))
+              (end-boxes stream saved)
               (format stream "res;})~%") )
              (comp stream
                    (car body1)
@@ -2634,10 +2659,11 @@ defgeneric compile
     (defun tailcallp (x tail name)
         (and tail (and (consp x) (eq (car x) name))))
 
-    (defun comp-let1 (stream x env args tail name global test clos)
+    (defun comp-let1 (stream x env args tail name global test clos body)
         (cond ((null x) t)
               (t (comp-let2 stream (car x) env args tail name global test clos)
-                 (comp-let1 stream (cdr x) env args tail name global test clos))))
+                 (gen-boxes stream (list (car (car x))) (cons (cdr x) body))
+                 (comp-let1 stream (cdr x) env args tail name global test clos body))))
 
     (defun comp-let2 (stream x env args tail name global test clos)
         (unless (symbolp (elt x 0)) (error* "let: illegal let form" x))
@@ -2933,7 +2959,8 @@ defgeneric compile
     ;;       ((< msubst n) asubst)))
     (defun comp-for (stream x env args tail name global test clos)
         ;;alpha-convert variables.
-        (let* ((vars1 (elt x 1))
+        (let* ((saved boxed-vars)
+               (vars1 (elt x 1))
                (var2 (mapcar #'car vars1))
                (var1 (subst var2))
                (vars (comp-for3 vars1 var2 var1))
@@ -2945,7 +2972,7 @@ defgeneric compile
                   (error* "for: illegal variable" vars))
             (format stream "({int res;~%")
             (format stream "Fcheckgbc(th);~%")
-            (comp-let1 stream vars env args nil name global test clos)
+            (comp-let1 stream vars env args nil name global test clos (cons end body))
             (gen-arg3 stream (length vars))
             (format stream "while(")
             (comp stream
@@ -2987,6 +3014,7 @@ defgeneric compile
                              test
                              clos)
                 (format stream "res=NIL;"))
+            (end-boxes stream saved)
             (format stream "res;})")))
 
     (defun comp-for1 (stream x env args tail name global test clos)
@@ -3019,10 +3047,10 @@ defgeneric compile
              ((null update)
               t )
              (when (= (length (car update)) 3)
-                   (format stream (convert (elt (car update) 0) <string>))
-                   (format stream " = temp")
-                   (format stream (convert n <string>))
-                   (format stream ";~%")))
+                   (let ((v (car (car update))))
+                      (if (member v boxed-vars)
+                          (format stream "Fset_car(box_~A,temp~D);~%" (conv-name v) n)
+                          (format stream "~A = temp~D;~%" (conv-name v) n)))))
         (format stream "}~%"))
 
     ;; alpha convert vars list
@@ -3146,14 +3174,12 @@ defgeneric compile
 
     (defun comp-setq (stream x env args tail name global test clos)
         (unless (symbolp (elt x 1)) (error* "setq: not symbol" x))
-        (cond ((member (elt x 1) clos)
-               (format stream "({int res;~% res = ")
-               (format stream "fast_setnth(Fcdr(Fmakesym(\"~A" (lambda-name-with-root name))
-               (format stream "\")),")
-               (format-integer stream (position (elt x 1) clos) 10)
-               (format stream ",")
+        (cond ((or (member (elt x 1) clos) (member (elt x 1) boxed-vars))
+               (if (member (elt x 1) clos)
+                   (format stream "Fset_car(Fnth(~D,closure_env)," (position (elt x 1) clos))
+                   (format stream "Fset_car(box_~A," (conv-name (elt x 1))))
                (comp stream (elt x 2) env args tail name global test clos)
-               (format stream ");res;})"))
+               (format stream ")"))
               ((member (elt x 1) env)
                (format stream "({int res;~% res = ")
                (format-object stream (conv-name (elt x 1)) nil)

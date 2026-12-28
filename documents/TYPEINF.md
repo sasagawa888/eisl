@@ -1,11 +1,86 @@
 # Type Inference
-The compiler also includes a type inference feature. This document describes the specifications of the type inference.
 
-# Type Inference in Lisp
-Lisp is a dynamically typed language, which allows you to write code with ease. However, this also means that mistakes in the code may not be detected until runtime. Type inference predicts types without requiring explicit type declarations, similar to statically typed languages, and can detect inconsistencies. Additionally, it can sometimes lead to the generation of more efficient code
+EISL infers types from the way a program uses its values. The compiler can
+warn about inconsistent uses and sometimes generate faster code. Inference
+is partial. A parameter may still have the general type `<object>` after
+analysis, and a program that compiles without warnings can still encounter
+a type error at run time.
 
-# Concrete Example
-The following code contains a type inconsistency. The length function can only accept lists, strings, or vectors. On the other hand, the same variable x is passed to append, which can only accept lists.
+## How Prolog inspired the design
+
+Kenichi Sasagawa adapted the structure of the Prolog interpreter in Peter
+Norvig's *Paradigms of Artificial Intelligence Programming* to type inference
+in ISLisp. The key idea is to treat each expression as a goal. Solving a
+goal can tell us more about a variable, and the next goal can use that
+information.
+
+In [the compiler](../library/compiler.lsp), `inference-defun` initially
+assigns each parameter the class `<object>`. The function `inference`
+analyzes one expression. Its companion `inference-all` uses `inference-all1`
+to pass the resulting type environment from one expression to the next.
+After a successful analysis, the compiler records the inferred parameter
+classes and the result class of the last expression in `type-function`.
+
+### Unification and the class hierarchy
+
+The type environment is an association list that maps variables to classes.
+EISL adapts Prolog's unification to the ISLisp class hierarchy. If `x` is
+known to be a `<number>` and an operation requires an `<integer>`, `unify`
+can narrow the binding because `<integer>` is a subclass of `<number>`.
+A later requirement for a `<number>` leaves the more specific binding intact.
+
+The following lists illustrate how the environment grows. Class names stand
+for class objects.
+
+```lisp
+((x . <object>))
+((x . <number>)  (x . <object>))
+((x . <integer>) (x . <number>) (x . <object>))
+```
+
+Each refinement adds a binding at the front. Lookup finds the newest binding
+first. The previous environment remains available if a trial fails.
+
+### Backtracking and its limits
+
+Consider this example from the original design.
+
+```lisp
+(defun add-suffix (x)
+    (length x)
+    (string-append x "!"))
+```
+
+The call to `length` alone leaves several possibilities for `x`, including
+a list, a vector, and a string. If the inference engine tentatively chooses
+a list, the call to `string-append` rules out that choice. The original
+design used this example to explain why the engine should be able to return
+to an earlier environment and try another possibility.
+
+The current implementation tries alternatives **within a single call**.
+For a built-in function with several signatures, `inference` calls
+`inference-arg` with the same starting environment for each candidate.
+It accepts the first match and warns of a type mismatch if none match.
+Once analysis moves on to the next expression, `inference-all1` does not
+revisit an earlier choice. As a result, the compiler issues this warning
+for the example above.
+
+```text
+warning ADD-SUFFIX subr type mismatch (STRING-APPEND X "!")
+```
+
+The compiled call `(add-suffix "hello")` still returns `"hello!"`. In this
+case the warning reflects a limitation of the search. A string satisfies
+both calls.
+
+For the original design notes, see Kenichi Sasagawa's
+[Building a Type Inference Engine for ISLisp](https://qiita.com/sym_num/items/ba3608abebf5c12385c5)
+(in Japanese, June 2017, updated January 2018).
+
+## Concrete Example
+
+In the following function, `x` could be a list in both calls. The conflict
+comes from the second argument to `append`, which is a string.
 
 ```lisp
 (defun test1 (x)
@@ -30,7 +105,7 @@ T
 
 ```
 
-# Optimization
+## Optimization
 The following code is the Takeuchi function. Since there are no logical inconsistencies, the type inference engine does not issue any warnings.
 
 ```lisp
@@ -55,7 +130,7 @@ The Takeuchi function performs an extremely large number of recursive calculatio
 
 ```
 
-# Benchmark
+### Benchmark
 
 Performance was compared to SBCL, which is a popular Common Lisp compiler.
 SBCL processes type declarations to speed it up.
@@ -92,7 +167,7 @@ Elapsed Time(second)=0.031228
 > 
 ```
 
-# In the Case of C Language Embedding
+## Embedded C Code
 Using c-lang, it is possible to embed C code within function definitions. In this case, type information for the output can be provided. This allows type inference to be performed even for functions that include embedded C code.
 
 ```lisp

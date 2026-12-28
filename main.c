@@ -2053,9 +2053,9 @@ int apply(int func, int args, int th)
 	return (FEND);
 
     switch (GET_TAG(func)) {
-    case SUBR:
     case COMPILED:
-	return ((GET_SUBR(func)) (args, th));
+	return call_subr(func, args, th);
+    case SUBR:
     case FSUBR:
 	return ((GET_SUBR(func)) (args, th));
     case FUNC:
@@ -2444,8 +2444,21 @@ void def_compiled(const char *symname, int (*func)(int, int))
 static inline void SET_SUBR(int addr, subr_t x)
 {
     REQUIRE(CELLRANGE(addr) &&
-	    (GET_TAG(addr) == SUBR || GET_TAG(addr) == FSUBR));
+	    (GET_TAG(addr) == SUBR || GET_TAG(addr) == FSUBR
+	     || GET_TAG(addr) == COMPILED));
     heap[addr].val.car.subr = x;
+}
+
+/* Share the generated code, but keep the environment per closure. */
+int make_closure(int func, int env)
+{
+    int val = freshcell();
+
+    SET_TAG(val, COMPILED);
+    SET_SUBR(val, GET_SUBR(func));
+    SET_CDR(val, env);
+    SET_AUX(val, cfunction);
+    return val;
 }
 
 void bind_func(const char *name, tag_t tag, int (*func)(int, int))

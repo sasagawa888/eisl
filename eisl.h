@@ -1396,6 +1396,7 @@ void *concurrent(void *arg);
 void cut_zero(int x);
 void def_fsubr(const char *symname, int (*func)(int, int));
 void def_subr(const char *symname, int (*func)(int, int));
+int make_closure(int func, int env);
 void def_compiled(const char *symname, int (*func)(int, int));
 void drop_char(char buf[]);
 void error(int errnum, const char *fun, int arg, int th);

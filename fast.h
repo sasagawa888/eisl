@@ -465,6 +465,11 @@ static inline int Fprint(int x)
 }
 
 
+static inline int Fmake_closure(int func, int env)
+{
+    return f2[MAKE_CLOSURE_IDX] (func, env);
+}
+
 static inline int Fcons(int x, int y)
 {
     return f2[CONS_IDX] (x, y);

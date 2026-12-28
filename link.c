@@ -144,6 +144,7 @@ void dynamic_link(int x)
      * compile set flag while compiling plet. and generate Pthread code.
      */
 
+    init_f2(MAKE_CLOSURE_IDX, make_closure);
     init_f2(CONS_IDX, cons);
     init_f2(NTH_IDX, nth);
     init_f2(SETCAR_IDX, set_car);
@@ -467,6 +468,8 @@ void ignore_jump(void)
 
 int call_subr(int func, int arglist, int th)
 {
+    if (IS_COMPILED(func) && GET_CDR(func) != NIL)
+	arglist = cons(GET_CDR(func), arglist);
     return ((GET_SUBR(func)) (arglist, th));
 }
 

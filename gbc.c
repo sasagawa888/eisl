@@ -294,6 +294,7 @@ static void mark_children(int addr)
 	mark_push(GET_AUX(addr));
 	mark_push(GET_OPT(addr));
 	return;
+    case COMPILED:
     case SUBR:
 	mark_push(GET_AUX(addr));
 	mark_push(GET_CDR(addr));	//compiled lambda's free variables

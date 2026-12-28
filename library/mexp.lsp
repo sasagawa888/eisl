@@ -36,7 +36,7 @@ from John allen book and Masakazu Nakanishi book
         (for ( )
              (epilog
               (setq epilog nil)
-              'goobye )
+              'goodbye )
              (format (standard-output) "M> ")
              (let ((s (val (mread nil (standard-input)))))
                 (let ((res

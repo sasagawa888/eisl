@@ -33,7 +33,7 @@ e.g.
    (import "formula" infix->prefix)
 
    (defpublic bar (x)
-       (infix-prefix x))
+        (infix->prefix x))
 )
 
 ```
@@ -46,7 +46,7 @@ Only functions defined using defpublic can be referenced from outside the module
     (defglobal a 3)
 
     (defpublic bar (x)
-        (+ (boo x) (gfib x)))
+        (+ (boo x) a (gfib x)))
 
     (defun boo (x)
         (+ x a))
@@ -72,7 +72,7 @@ Easy-ISLisp Ver1.72
 > (load "tests/module.lsp")
 T
 > (bar 10)
-68
+69
 > (baz 10)
 20
 > (uoo 2)

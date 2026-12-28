@@ -409,3 +409,5 @@
  equal)
 
 
+
+($finish-tests)

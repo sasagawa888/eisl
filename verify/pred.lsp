@@ -162,3 +162,5 @@
 ($test (or nil (cons 1 2) (cons 3 4)) (1 . 2) equal)
 ($test (or (cons 1 2) (cons 3 4) (cons 5 6)) (1 . 2) equal)
 ($test (or nil nil nil nil nil) nil)
+
+($finish-tests)

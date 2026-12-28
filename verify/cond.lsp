@@ -547,3 +547,5 @@
 ($type undefined-entity-namespace ($undefined-entity) :target)
 
 ;;; end of file
+
+($finish-tests)

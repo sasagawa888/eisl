@@ -199,3 +199,5 @@
 ($test (funcall f) (20 30 (2 3)) equal)
 
 ($ap 2 "ILOS execute end")
+
+($finish-tests)

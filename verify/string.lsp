@@ -226,3 +226,5 @@
 ($test (string-append "abc" "def" "ghi") "abcdefghi" string=)
 ($test (length (string-append (create-string 1000))) 1000 eql)
 ($test (length (string-append (create-string 1000) (create-string 1000))) 2000 eql)
+
+($finish-tests)

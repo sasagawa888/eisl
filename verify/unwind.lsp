@@ -108,3 +108,5 @@
 
 ($ap 1 "unwind-protect & with-handler")
 (test-all)
+
+($finish-tests)

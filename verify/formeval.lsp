@@ -513,3 +513,5 @@
 ($argc foo-8 1 0 1)
 
 ;;; end of file
+
+($finish-tests)

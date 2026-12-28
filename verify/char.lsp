@@ -118,3 +118,5 @@
 ($test (char>= #\Z #\A) t)
 ($test (char>= #\0 #\0) t)
 ($test (char>= #\9 #\0) t)
+
+($finish-tests)

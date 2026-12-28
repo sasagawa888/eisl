@@ -185,3 +185,5 @@ In OKI-ISLisp above expression returns ()
 ($test (convert '(a b c) <general-vector>) #(a b c) equal)
 ($test (convert '(a b c) <list>) (a b c) equal)
 
+
+($finish-tests)

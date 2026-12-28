@@ -67,3 +67,5 @@
 ($argc internal-time-units-per-second 0 0 0)
 ;;;
 ($test (< 0 (internal-time-units-per-second)) t)
+
+($finish-tests)

@@ -116,3 +116,5 @@
 ($test (float 12345678901234567890) 1.2345678901234568e+19)
 
 (format (standard-output) "Bignum all $tests are done!~%")
+
+($finish-tests)

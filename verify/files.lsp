@@ -303,3 +303,5 @@
 
 (system "rm verify/*.dat")
 ;;; end of file
+
+($finish-tests)

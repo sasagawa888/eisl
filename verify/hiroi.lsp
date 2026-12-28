@@ -167,3 +167,5 @@
     ((A A A) (A A B) (A A C) (A A D) (A B B) (A B C) (A B D) (A C C) (A C D) (A D D) 
      (B B B) (B B C) (B B D) (B C C) (B C D) (B D D) (C C C) (C C D) (C D D) (D D D)))    
 (format (standard-output) "ALl $tests are done!~%")
+
+($finish-tests)

@@ -550,6 +550,23 @@ int f_atanh(int arglist, int th)
     return (make_flt(val));
 }
 
+int rounded_integer(double x, const char *fun, int arg, int th)
+{
+    /* Decimal digits, optional sign and terminating NUL. */
+    char buf[DBL_MAX_10_EXP + 3];
+
+    if (!isfinite(x))
+	error(OUT_OF_DOMAIN, fun, arg, th);
+    if (fabs(x) < 1e9)
+	return (make_int((int) x));
+    if (fabs(x) < 1e18)
+	return (make_long((long long int) x));
+
+    if (snprintf(buf, sizeof(buf), "%.0f", x) < 0)
+	error(NOT_COMPUTABLE, fun, arg, th);
+    return (make_big(buf));
+}
+
 int f_floor(int arglist, int th)
 {
     int arg1;
@@ -560,19 +577,9 @@ int f_floor(int arglist, int th)
     if (!numberp(arg1))
 	error(NOT_NUM, "floor", arg1, th);
 
-
-    if (floatp(arg1)) {
-	double x;
-
-	x = floor(GET_FLT(arg1));
-	if (x <= 999999999 && x >= -999999999)
-	    return (make_int((int) x));
-	else if ((long long int) x <= 999999999999999999
-		 && (long long int) x >= -999999999999999999)
-	    return (make_long((long long int) x));
-	else
-	    return (make_flt(x));
-    } else
+    if (floatp(arg1))
+	return (rounded_integer(floor(GET_FLT(arg1)), "floor", arg1, th));
+    else
 	return (arg1);
 }
 
@@ -586,15 +593,9 @@ int f_ceiling(int arglist, int th)
     if (!numberp(arg1))
 	error(NOT_NUM, "ceiling", arg1, th);
 
-    if (floatp(arg1)) {
-	double x;
-
-	x = GET_FLT(arg1);
-	if (x <= 999999999.0 && x >= -999999999.0)
-	    return (make_int((int) ceil(x)));
-	else
-	    return (make_long((long long int) (ceil(x))));
-    } else
+    if (floatp(arg1))
+	return (rounded_integer(ceil(GET_FLT(arg1)), "ceiling", arg1, th));
+    else
 	return (arg1);
 }
 
@@ -608,19 +609,9 @@ int f_truncate(int arglist, int th)
     if (!numberp(arg1))
 	error(NOT_NUM, "truncate", arg1, th);
 
-    if (floatp(arg1)) {
-	double x;
-
-	x = GET_FLT(arg1);
-	if (x >= 0 && x <= 999999999.0)
-	    return (make_int((int) floor(x)));
-	else if (x > 999999999.0)
-	    return (make_long((long long int) floor(x)));
-	else if (x < 0 && x >= -999999999.0)
-	    return (make_int((int) ceil(x)));
-	else
-	    return (make_long((long long int) ceil(x)));
-    } else
+    if (floatp(arg1))
+	return (rounded_integer(trunc(GET_FLT(arg1)), "truncate", arg1, th));
+    else
 	return (arg1);
 }
 
@@ -641,7 +632,7 @@ int f_round(int arglist, int th)
 	x = GET_FLT(arg1);
 	f = floor(x);
 	c = ceil(x);
-	if (x == (f + c) / 2)
+	if (f != c && x == (f + c) / 2)
 	    if (fmod(f, 2.0) == 0.0)
 		x = f;
 	    else
@@ -649,14 +640,9 @@ int f_round(int arglist, int th)
 	else
 	    x = round(x);
 
-	if (x <= 999999999.0 && x >= -999999999.0)
-	    return (make_int((int) x));
-	else if (x <= 999999999999999999.0 && x >= -999999999999999999.0)
-	    return (make_long((long long int) x));
+	return (rounded_integer(x, "round", arg1, th));
     } else
 	return (arg1);
-
-    return (NIL);
 }
 
 int f_gcd(int arglist, int th)
@@ -706,7 +692,7 @@ int f_max(int arglist, int th)
 	arg1 = car(arglist);
 	if (!numberp(arg1))
 	    error(NOT_NUM, "max", arg1, th);
-	if (greaterp(arg1, res))
+	if (strict_smallerp(res, arg1))
 	    res = arg1;
 	arglist = cdr(arglist);
     }
@@ -727,7 +713,7 @@ int f_min(int arglist, int th)
 	arg1 = car(arglist);
 	if (!numberp(arg1))
 	    error(NOT_NUM, "min", arg1, th);
-	if (smallerp(arg1, res))
+	if (strict_smallerp(arg1, res))
 	    res = arg1;
 	arglist = cdr(arglist);
     }
@@ -868,6 +854,14 @@ int f_log(int arglist, int th)
     return (make_flt(log(GET_FLT(exact_to_inexact(arg1)))));
 }
 
+/* The range checks in expt need a strict comparison even near 1. */
+static int expt_greater_than_one(int x)
+{
+    if (floatp(x))
+	return (GET_FLT(x) > 1.0);
+    return (greaterp(x, make_int(1)));
+}
+
 int f_expt(int arglist, int th)
 {
     int arg1, arg2, i;
@@ -890,19 +884,19 @@ int f_expt(int arglist, int th)
 
     // If base is greater than 1 and exponent is infinite
     // signal overflow condition
-    if (greaterp(arg1, make_int(1)) && floatp(arg2)
+    if (expt_greater_than_one(arg1) && floatp(arg2)
 	&& GET_FLT(arg2) >= DBL_MAX)
 	error(FLT_OVERF, "expt", arglist, th);
 
     // If base is greater than one and the exponent is negative infinite
     // signal underflow condition
-    if (greaterp(arg1, make_int(1)) && floatp(arg2)
+    if (expt_greater_than_one(arg1) && floatp(arg2)
 	&& GET_FLT(arg2) <= -DBL_MAX)
 	error(FLT_UNDERF, "expt", arglist, th);
 
     // If base is infinite and the exponent is greater than one
     // signal overflow condition
-    if (greaterp(arg2, make_int(1)) && floatp(arg1)
+    if (expt_greater_than_one(arg2) && floatp(arg1)
 	&& GET_FLT(arg1) >= DBL_MAX)
 	error(FLT_OVERF, "expt", arglist, th);
 
@@ -917,7 +911,7 @@ int f_expt(int arglist, int th)
     //
     // If base is negative infinite and exponent is integer greater than one
     // signal overflow condition
-    if (greaterp(arg2, make_int(1)) && floatp(arg1)
+    if (expt_greater_than_one(arg2) && floatp(arg1)
 	&& GET_FLT(arg1) <= -DBL_MAX)
 	error(FLT_OVERF, "expt", arglist, th);
 

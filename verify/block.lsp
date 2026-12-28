@@ -13,3 +13,5 @@
 ($test (bar-2 nil nil) third-exit)
 ($error (bar-2 nil t) <control-error>)
 ($error (bar-2 t t) <control-error>)
+
+($finish-tests)

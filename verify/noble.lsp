@@ -23,3 +23,5 @@
 (test-underflow-overflow #'mult-underflow)
 (test-underflow-overflow #'mult-overflow)
 (test-underflow-overflow #'add-overflow)
+
+($finish-tests)

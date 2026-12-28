@@ -119,3 +119,5 @@ in filesignal.lisp
     (call-next-method))
 ($test (get-bar3 (create (class <foo3>) 'bar 0)) 3)
 |#
+
+($finish-tests)

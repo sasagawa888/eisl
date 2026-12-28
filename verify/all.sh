@@ -1,30 +1,32 @@
-eisl -s verify/array.lsp
-eisl -s verify/bignum.lsp
-eisl -s verify/bignum2.lsp
-eisl -s verify/char.lsp
-eisl -s verify/cond.lsp
-eisl -s verify/block.lsp
-eisl -s verify/control.lsp
-eisl -s verify/declare.lsp
-eisl -s verify/elixir.lsp
-eisl -s verify/files.lsp
-eisl -s verify/formeval.lsp
-eisl -s verify/hiroi.lsp
-eisl -s verify/ilos.lsp
-eisl -s verify/io.lsp
-eisl -s verify/list.lsp
-eisl -s verify/macro.lsp
-eisl -s verify/matrix.lsp
-eisl -s verify/misc.lsp
-eisl -s verify/noble.lsp
-eisl -s verify/number.lsp
-eisl -s verify/object.lsp
-eisl -s verify/pred.lsp
-eisl -s verify/seq.lsp
-eisl -s verify/stream.lsp
-eisl -s verify/string.lsp
-eisl -s verify/symbol.lsp
-eisl -s verify/unicode.lsp
-eisl -s verify/unwind.lsp
-eisl -s verify/vector.lsp
-eisl -s verify/arvyy.lsp
+status=0
+eisl -s verify/array.lsp || status=1
+eisl -s verify/bignum.lsp || status=1
+eisl -s verify/bignum2.lsp || status=1
+eisl -s verify/char.lsp || status=1
+eisl -s verify/cond.lsp || status=1
+eisl -s verify/block.lsp || status=1
+eisl -s verify/control.lsp || status=1
+eisl -s verify/declare.lsp || status=1
+eisl -s verify/elixir.lsp || status=1
+eisl -s verify/files.lsp || status=1
+eisl -s verify/formeval.lsp || status=1
+eisl -s verify/hiroi.lsp || status=1
+eisl -s verify/ilos.lsp || status=1
+eisl -s verify/io.lsp || status=1
+eisl -s verify/list.lsp || status=1
+eisl -s verify/macro.lsp || status=1
+eisl -s verify/matrix.lsp || status=1
+eisl -s verify/misc.lsp || status=1
+eisl -s verify/noble.lsp || status=1
+eisl -s verify/number.lsp || status=1
+eisl -s verify/object.lsp || status=1
+eisl -s verify/pred.lsp || status=1
+eisl -s verify/seq.lsp || status=1
+eisl -s verify/stream.lsp || status=1
+eisl -s verify/string.lsp || status=1
+eisl -s verify/symbol.lsp || status=1
+eisl -s verify/unicode.lsp || status=1
+eisl -s verify/unwind.lsp || status=1
+eisl -s verify/vector.lsp || status=1
+eisl -s verify/arvyy.lsp || status=1
+exit "$status"

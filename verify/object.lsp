@@ -4233,3 +4233,5 @@
 ;;
 ($error (class undef) <undefined-entity>)
 
+
+($finish-tests)

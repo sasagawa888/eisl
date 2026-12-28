@@ -1,6 +1,20 @@
 (import "macro")
 ;; macro for test
 
+(defglobal *test-failures* 0)
+
+(defun $test-failure (form expected actual)
+  (setq *test-failures* (+ *test-failures* 1))
+  (format (standard-output) "~S is bad. correct is ~A but got ~A ~%"
+          form expected actual))
+
+;;; Report failures only after all tests in the file have run.
+(defun $finish-tests ()
+  (let ((failures *test-failures*))
+    (setq *test-failures* 0)
+    (if (> failures 0)
+        (error "Test failures" failures))))
+
 ;;; $TEST checks if the evaluated value of FORM1 and the quoted FORM2 are equal.
 ;;; If they are not, an error message is printed
 ;;; PRED specifies the comparison function, which is EQUAL by default
@@ -20,7 +34,7 @@
                 (,expected ,form2))
             (if (,@test-predicate ,actual ,expected)
               (format (standard-output) "" ',form1)
-              (format (standard-output) "~S is bad. correct is ~A but got ~A ~%" ',form1, ,expected ,actual)))
+              ($test-failure ',form1 ,expected ,actual)))
           (eisl-ignore-toplevel-check nil))))
           
 ;;; RECORD-OPERATION appends the given ORDER-IN-SEQUENCE value to the
@@ -53,7 +67,7 @@
                 ,form))))
           (if (equal (class-of ans) (class ,name))
               (format (standard-output) "" ',form)
-              (format (standard-output) "~S is bad. correct is ~A but got ~A ~%" ',form (class ,name) (class-of ans))))
+              ($test-failure ',form (class ,name) (class-of ans))))
       (eisl-ignore-toplevel-check nil)))
 
 (defmacro $error1 (form name)
@@ -64,7 +78,7 @@
                 ,form))))
           (if (equal (class-of ans) (class ,name))
               (format (standard-output) "" ',form)
-              (format (standard-output) "~S is bad. correct is ~A but got ~A ~%" ',form (class ,name) (class-of ans))))))     
+              ($test-failure ',form (class ,name) (class-of ans))))))
 
 
 

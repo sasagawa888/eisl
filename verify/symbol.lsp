@@ -77,3 +77,5 @@
 ($argc gensym 0 0 0)
 ;;;
 ($test (symbolp (gensym)) t)
+
+($finish-tests)

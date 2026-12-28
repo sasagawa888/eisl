@@ -45,6 +45,7 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <math.h>
+#include <float.h>
 #include "eisl.h"
 
 #define DEBUG error(RESOURCE_ERR,"debug",NIL,0);
@@ -972,26 +973,24 @@ int big_remainder(int arg1, int arg2)
 
 int big_big_to_flt(int x)
 {
-    double val;
-    int pointer, len, res;
+    /* Each bigcell holds nine decimal digits. Round only once in strtod. */
+    enum { max_cells = DBL_MAX_10_EXP / 9 + 1 };
+    char buf[9 * max_cells + 2], *p = buf;
+    int pointer = get_pointer(x);
+    int len = get_length(x);
 
-    res = freshcell();
-    val = 0.0;
-    pointer = get_pointer(x);
-    len = get_length(x);
-    do {
-	int i;
+    if (len > max_cells)
+	return (make_flt(get_sign(x) < 0 ? -HUGE_VAL : HUGE_VAL));
 
-	i = bigcell[pointer];
-	val = val * (double) BIGNUM_BASE + (double) i;
-	pointer--;
+    if (get_sign(x) < 0)
+	*p++ = '-';
+    while (len > 0) {
+	snprintf(p, 10, "%09d", bigcell[pointer--]);
+	p += 9;
 	len--;
     }
-    while (len > 0);
-    val = val * get_sign(x);
-    SET_TAG(res, FLTN);
-    SET_FLT(res, val);
-    return (res);
+    *p = NUL;
+    return (make_flt(strtod(buf, NULL)));
 }
 
 

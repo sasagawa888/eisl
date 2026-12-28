@@ -37,9 +37,38 @@ int exact_to_inexact(int x)
     return (UNDEF);
 }
 
+/* At and above 2^DBL_MANT_DIG every finite double is integral.
+ * Compare as integers there, since converting the integer can lose digits.
+ * Return 1 if handled, with the sign of x - y in order. */
+static int compare_large_mixed(int x, int y, int *order)
+{
+    int f, n, value;
+    double d;
+
+    if (floatp(x) == floatp(y))
+	return (0);
+    f = floatp(x) ? x : y;
+    n = floatp(x) ? y : x;
+    d = GET_FLT(f);
+    if (isinf(d))
+	*order = d > 0 ? 1 : -1;
+    else if (fabs(d) >= ldexp(1.0, DBL_MANT_DIG)) {
+	value = rounded_integer(d, "compare", f, 0);
+	if (numeqp(value, n))
+	    *order = 0;
+	else
+	    *order = smallerp(value, n) ? -1 : 1;
+    } else
+	return (0);
+
+    if (f == y)
+	*order = -*order;
+    return (1);
+}
+
 int numeqp(int x, int y)
 {
-    int x1, y1;
+    int x1, y1, order;
 
     /* if integer type and address are same, then true. */
     if (integerp(x) && integerp(y)) {
@@ -75,14 +104,14 @@ int numeqp(int x, int y)
 	else if (GET_FLT(x) >= GET_FLT(y) - DBL_EPSILON &&
 		 GET_FLT(x) <= GET_FLT(y) + DBL_EPSILON)
 	    return (1);
-	/* when huge number */
-	else if (fabs(GET_FLT(x)) > 1e+30
-		 && fabs(GET_FLT(x) - GET_FLT(y)) <
-		 fabs(GET_FLT(x)) / 100000)
-	    return (1);
-	else
-	    return (0);
+
+	/* Use the larger magnitude for both the threshold and tolerance. */
+	double magnitude = fmax(fabs(GET_FLT(x)), fabs(GET_FLT(y)));
+	return (magnitude > 1e+30
+		&& fabs(GET_FLT(x) - GET_FLT(y)) < magnitude / 100000);
     } else {
+	if (compare_large_mixed(x, y, &order))
+	    return (order == 0);
 	x1 = exact_to_inexact(x);
 	y1 = exact_to_inexact(y);
 
@@ -90,14 +119,14 @@ int numeqp(int x, int y)
 	    GET_FLT(x1) + DBL_EPSILON >= GET_FLT(y1))
 	    return (1);
 	else if (GET_FLT(x1) >= GET_FLT(y1) - DBL_EPSILON &&
-		 GET_FLT(x1) <= GET_FLT(y1) - DBL_EPSILON)
+		 GET_FLT(x1) <= GET_FLT(y1) + DBL_EPSILON)
 	    return (1);
 	else
 	    return (0);
     }
 }
 
-int smallerp(int x1, int x2)
+static int smallerp_impl(int x1, int x2, bool approximate)
 {
     if (IS_INTEGER(x1) && IS_INTEGER(x2)) {
 	if (GET_INT(x1) < GET_INT(x2))
@@ -121,11 +150,28 @@ int smallerp(int x1, int x2)
 	else
 	    return (0);
     } else {
+	int order;
+
+	if (compare_large_mixed(x1, x2, &order))
+	    return (order < 0);
+	if (approximate && (floatp(x1) || floatp(x2)) && numeqp(x1, x2))
+	    return (0);
 	if (GET_FLT(exact_to_inexact(x1)) < GET_FLT(exact_to_inexact(x2)))
 	    return (1);
 	else
 	    return (0);
     }
+}
+
+int smallerp(int x1, int x2)
+{
+    return (smallerp_impl(x1, x2, true));
+}
+
+/* Approximate equality is not transitive, so min and max need strict order. */
+int strict_smallerp(int x1, int x2)
+{
+    return (smallerp_impl(x1, x2, false));
 }
 
 int eqsmallerp(int x1, int x2)
@@ -152,6 +198,12 @@ int eqsmallerp(int x1, int x2)
 	else
 	    return (0);
     } else {
+	int order;
+
+	if (compare_large_mixed(x1, x2, &order))
+	    return (order <= 0);
+	if ((floatp(x1) || floatp(x2)) && numeqp(x1, x2))
+	    return (1);
 	if (GET_FLT(exact_to_inexact(x1)) <= GET_FLT(exact_to_inexact(x2)))
 	    return (1);
 	else

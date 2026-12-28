@@ -501,3 +501,5 @@
 ($test (assoc 'a '((a . b) ())) (a . b) equal)
 ($test (assoc 'a (create-list 1000 '(a . b))) (a . b) equal)
 ($test (assoc 'b (create-list 1000 '(a . b))) nil)
+
+($finish-tests)

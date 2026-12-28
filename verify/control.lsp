@@ -961,3 +961,5 @@
 ($error (unwind-protect) <program-error>)
 ($error (unwind-protect . 1) <program-error>)
 ;;; end of file
+
+($finish-tests)

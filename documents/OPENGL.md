@@ -17,7 +17,6 @@ Install OpenGL on linux and compile *library/opengl.lsp* with Easy-ISLisp.
   (glut:init-window-position 200 300)
 
   (glut:create-window "GLUT test")
-  (glut:init-display-mode "GLUT_RGBA")
   (gl:clear-color 1.0 1.0 1.0 1.0)
 
   (glut:display-func 'show)
@@ -25,7 +24,7 @@ Install OpenGL on linux and compile *library/opengl.lsp* with Easy-ISLisp.
 )
 
 (defun show ()
-  (gl:clear 'gl_color_buffer_bit)
+  (gl:clear 'gl-color-buffer-bit)
   (gl:color3d 1.0 0.0 0.0)
   (gl:begin 'gl-line-loop)
 

@@ -44,11 +44,13 @@
   
 ;;bit shift
 (defun ash (n m)
-  (if (>= m 0)
-      (c-lang "res = INT_FLAG | ((INT_MASK & N) << (INT_MASK & M));")
-      (if (>= n 0)
-          (let ((m1 (- m)))
-            (c-lang "res = INT_FLAG | ((INT_MASK & N) >> (INT_MASK & M1));"))
-          (let ((m1 (- m)))
-            (c-lang "res = INT_FLAG | (N >> (INT_MASK & M1));")))))
-          
+  (cond ((not (integerp n)) (error "ash: not an integer" n))
+        ((not (integerp m)) (error "ash: not an integer" m))
+        ((or (= n 0) (= m 0)) n)
+        ((> m 0) (* n (expt 2 m)))
+        (t
+         ;; Floor division preserves the sign. Further shifts leave 0 and -1 unchanged.
+         (while (and (< m 0) (/= n 0) (/= n -1))
+           (setq n (div n 2))
+           (setq m (+ m 1)))
+         n)))

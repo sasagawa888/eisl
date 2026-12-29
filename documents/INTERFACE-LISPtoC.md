@@ -1,65 +1,57 @@
 # Interface between Lisp and C
 
 ## Overview
-Easy-ISLisp's compiler translates Lisp code into C code. This makes it possible to embed C code into ISLisp code and call C functions and access C variables.
-
+Easy-ISLisp's compiler translates ISLisp into C. You can embed C code in a Lisp source file to call C functions and access C variables.
 
 ## Simple example
-Below is an example of bit manipulation in C code.
 
+Save this function in `half.lsp`. It accepts a small integer and divides it by two, rounding toward zero.
+
+```lisp
+(defun c-half (n)
+  (c-lang "int x = N < 0 ? N : (N & INT_MASK);")
+  (c-lang "res = fast_immediate(x / 2);"))
 ```
-;;bit shift
-(defun ash (n m)
-  (if (>= m 0)
-      (c-lang "res = INT_FLAG | ((INT_MASK & N) << (INT_MASK & M));")
-      (if (>= n 0)
-          (let ((m1 (- m)))
-            (c-lang "res = INT_FLAG | ((INT_MASK & N) >> (INT_MASK & M1));"))
-          (let ((m1 (- m)))
-            (c-lang "res = INT_FLAG | (N >> (INT_MASK & M1));")))))
-          
+
+Compile the file and load the compiled module before calling the function.
+
+```lisp
+(compile-file "half.lsp")
+(load "half.o")
+(c-half 7)   ;; 3
+(c-half -7)  ;; -3
+(c-half 0)   ;; 0
 ```
 
 ### (c-lang str)
-Embeds the C code string in `str` into the compiler generated C code. This C code can access ISLisp variables, however, the ISLisp varible names must be converted into upper case when referenced in the C code. For example: a variable with the name `foo` in ISLisp will be `FOO` in the C code. The value returned in this S-expression is equal to the value of the C variable `res`.
+
+The compiler inserts the C statements in `str` into the generated C code. In the example, the Lisp parameter `n` appears as `N` in C. Assign the function's return value to `res` using Easy-ISLisp's object representation.
+
+The compiler writes the string using `format`. Write `~~` in the string to emit a single `~` in C. For example, `(c-lang "int y = ~~x;")` generates `int y = ~x;`.
 
 ### Handling small integers
-Small integers in Easy-ISLisp are handled as immediate values. In order to import a small integer into C code, it is necessary to apply the bit mask `INT_MASK`. This sets the immediate integer flag bit to 0. This flag bit is the second most significant bit in a C `int` type.
 
-```
-INT_MASK & N
-```
+Easy-ISLisp stores small integers directly in a C `int`. The example assumes that `n` is a small integer. It does not check the argument type or handle heap-allocated integers.
 
-As described above, integer arguments `n` and `m` of the `ash` function must be converted to upper case to be used in C code. In this example, the C variables would be `N` and `M`. The values of these variables are converted to integers of `int` type in the C language by performing a bitwise AND operation with `INT_MASK`.
+- For a nonnegative small integer, Easy-ISLisp sets `INT_FLAG` (bit 30, counting from zero). Use `N & INT_MASK` to extract the low 30 bits.
+- For a negative small integer, use `N` directly. Applying `INT_MASK` to `-1`, for example, gives `1073741823`.
 
-```
-INT_FLAG | ...
-
-```
-Before we can pass a small integer value into Easy-ISLisp, we must suppress the cell consumption of small integers. To convert a small C integer to an immediate Easy-ISLisp integer, perfom the bitwise OR operation with `INT_FLAG`. This sets the immediate integer flag bit to 1 and it can thus be treated as an immediate small integer in Easy-ISLisp.
-
-```
-res = ...
-
-```
-
-The value of an expression in C should be assigned to a C variable named `res`. This is the return value of the ISLisp S-expression.
+To return a C integer within the small integer range, use `fast_immediate` from `fast.h`. It sets `INT_FLAG` for nonnegative values and leaves negative values unchanged. It does not check for overflow. Dividing a small integer by two keeps the result within range.
 
 ## Other extension functions
 
-
 ### (c-include str)
-This includes a C file into the Easy-ISLisp compiler generated C code. It allows you to refrence code in the included file in the `c-lang` expressions.
 
-```
-;; example
-(c-include "stdio.h")  
+The compiler copies `str` directly after `#include`. Include the angle brackets in the string for a system header.
+
+```lisp
+(c-include "<stdio.h>")
 ```
 
-This is translated to the following C code, which is then embedded into the compiler generated C code:
+This generates the following C directive.
 
-```
-#include stdio.h
+```c
+#include <stdio.h>
 ```
 
 ### (c-option str)

@@ -30,6 +30,10 @@
       }
     },
     {
+      "name": "keyword.operator.pipe.islisp",
+      "match": "\\|>(?=$|[\\s()\";'\\x60,])"
+    },
+    {
       "name": "string.other.symbol.islisp",
       "begin": "\\|",
       "end": "\\|",

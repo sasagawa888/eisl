@@ -55,6 +55,9 @@ function scan(line, state) {
       const literal = line.slice(i + 2).match(/^(?:space|newline|tab|return|.)/iu);
       state.character = !literal;
       i += 1 + (literal?.[0].length || 0);
+    } else if (pair === '|>' && (i + 2 === line.length || /[\s()";'\x60,]/.test(line[i + 2]))) {
+      child(i, pair);
+      i++;
     } else if (c === '"' || c === '|') {
       child(i, '');
       state.quote = c;

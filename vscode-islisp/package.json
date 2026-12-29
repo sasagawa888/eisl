@@ -29,6 +29,7 @@
       {
         "language": "islisp",
         "scopeName": "source.islisp",
+        "balancedBracketScopes": ["punctuation.section.parens.islisp"],
         "path": "./islisp.tmLanguage.json"
       }
     ],

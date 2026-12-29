@@ -15,6 +15,7 @@ Under construction.
 ## Install
 
 ```
+make library/tcltk.o
 sudo make install
 ```
 
@@ -25,6 +26,11 @@ sudo make install
 ```
 
 # Functions
+
+## init
+
+`(tk:init)` initializes Tcl/Tk and returns `NIL`. It signals an error if
+initialization fails, for example when Tk cannot connect to a display.
 
 ## label
 

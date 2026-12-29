@@ -2243,13 +2243,18 @@ void load(int arg1, int th)
     if (looking_for_shebang) {
 	FILE *infile = GET_PORT(input_stream);
 	int ch = fgetc(infile);
+	looking_for_shebang = false;
 	switch (ch) {
 	case EOF:
 	    goto cleanup;
 	case '#':
 	    ch = fgetc(infile);
-	    if (ch != '!' || ch == EOF) {
-		goto cleanup;
+	    if (ch != '!') {
+		/* Leave the entire # form for the Lisp reader. */
+		if (ch != EOF)
+		    ungetc(ch, infile);
+		ungetc('#', infile);
+		break;
 	    }
 	    while (ch != '\n' && ch != EOF) {
 		ch = fgetc(infile);
@@ -2261,7 +2266,6 @@ void load(int arg1, int th)
 	default:
 	    ungetc(ch, infile);
 	}
-	looking_for_shebang = false;
     }
     while (1) {
 	int sexp;

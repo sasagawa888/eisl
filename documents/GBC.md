@@ -1,27 +1,79 @@
-# Garbage Collection
+# Garbage collection
 
-# Overview
-We have implemented parallel and concurrent garbage collection (GC) in Easy-ISLisp, a learning and research-oriented processing system compliant with ISOLisp. Using the mark-and-sweep method and Pthread, we added parallel and concurrent functionalities. Since there were challenging aspects specifically related to the concurrent part, we decided to document them for future reference.
+Easy-ISLisp uses a non-moving mark-and-sweep collector. The thread that
+calls `gbc()` runs the collection synchronously. Live Lisp cells keep their
+addresses. The digits of large integers are stored separately and can move
+during collection.
 
-# Memory Configuration
-Easy-ISLisp is designed for learning purposes and implements cells as arrays of C language structures. The total number of cells is 20 megacells. In the interpreter, the environment is implemented as an associative list. The compiler adopts a method of converting Lisp code into C code.
+## Running and tracing a collection
 
-# Processing Phases
-Concurrent GC consists of the following four phases:
+The following forms are Easy-ISLisp extensions. Each returns `T` on success.
 
-## Initial Marking
-The concurrent_flag is set to ON to notify the main thread that the GC thread is running. Symbols connected to a hash table are marked. During this phase, if the main thread consumes cells, their addresses are stored in the remark array.
+| Form | Effect |
+| --- | --- |
+| `(gbc)` | Run a collection immediately. |
+| `(gbc t)` | Enable messages at the start and end of each collection. |
+| `(gbc nil)` | Disable those messages. Automatic collection remains enabled. |
 
-## Remark Phase
-The concurrent_stop_flag is set to ON to notify the main thread that it has entered the "stop the world" phase. During this phase, cell consumption is halted on the main thread. Cells that need to be saved, such as the associative list representing the environment, are stored. Additionally, the remark array is used to mark the cells that were consumed during the initial marking phase.
+For example, try these forms at the REPL. The list remains accessible
+through the local variable `xs` across the collection.
 
-## Sequential Sweep
-During the "stop the world" phase, 20% of all cells are reclaimed. At this stage, the concurrent_stop_flag is set to OFF, and the system returns to concurrent operation.
+```lisp
+(gbc t)
+(let ((xs (list 1 2 3)))
+  (gbc)
+  (elt xs 2))  ; returns 3
+(gbc nil)
+```
 
-# Key Considerations
+The `enter M&S-GC` and `exit M&S-GC` messages show the free-cell count
+before and after collection. In multithreaded mode, the count is for
+thread 0 only.
 
-## Remaining Cell Count at GC Startup
-After initiating GC, an initial marking is performed while the main thread is operating concurrently. It is necessary to keep cells for this purpose. Empirically, we have launched GC with 900,000 cells remaining.
+## When automatic collection runs
 
-## Sequential Sweep
-When attempting to perform cell reclamation and cell consumption simultaneously, synchronization with the main thread using a mutex becomes necessary. This results in a decrease in speed. Additionally, if the consumption count exceeds the reclamation count, cells cannot be supplied. Therefore, we perform sequential processing to reclaim 20% of cells before transitioning to concurrent processing. The value of 20% was determined through computational experiments.
+The heap is an array of cells. The default size is 20 million cells.
+Use `-m N` to select the heap size in millions of cells before allocation.
+For example, `eisl -m 10` starts with 10 million cells. Values outside
+the range 10 through 20 fall back to the default.
+
+At each call to `check_gbc(th)`, either condition triggers collection:
+
+- The calling thread has fewer than `FREESIZE` free cells (currently 1,000,000).
+- The allocation position in the bignum digit array reaches or exceeds
+  `big_gc_limit`. This limit is recalculated after compaction.
+
+For compiled `for` loops, [the compiler](../library/compiler.lsp) emits
+a check before loop initialisation and at the start of each iteration.
+A program can still exhaust the free list between checks.
+
+## How collection works
+
+The implementation is in [gbc.c](../gbc.c), primarily in `gbc_sequence()`.
+
+### 1. Mark reachable cells
+
+The collector starts from roots including the symbol table, local and
+dynamic environments, Lisp stacks, protected temporary values, streams
+and error handlers. It follows references according to each cell's type.
+An explicit stack keeps marking a long list from exhausting the C call stack.
+
+Compiled Lisp code can hold a live cell address in a C variable. The
+collector saves registers and scans the calling thread's C stack for
+integers that look like cell addresses. This conservative scan can keep
+an otherwise unreachable cell alive.
+
+### 2. Compact bignum digits
+
+Marking records the addresses of live bignum cells. In
+[bignum.c](../bignum.c), `big_compact()` packs their digits toward the
+start of the `bigcell` array, preserving shared digits and updating the
+pointers in the cells.
+
+### 3. Sweep the heap
+
+The collector scans all cells up to `cell_size`. It clears the marks on
+live cells and returns unmarked cells to the free lists. In single-threaded
+mode it rebuilds one free list. In multithreaded mode it distributes free
+cells among the threads in round-robin order. Creating and closing the
+worker pool both trigger collection in [parallel.c](../parallel.c).

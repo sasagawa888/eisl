@@ -263,6 +263,6 @@
 - (time form) `<object>` フォーム form を実行し経過時間を表示する（特殊形式）（拡張）
 - (eval form) `<object>` フォーム form を評価する（拡張）
 - (compile-file file) `boolean` ファイル file をコンパイルする(拡張)
-- (gbc) `<null>` gc を強制的に実行する (拡張)
+- (gbc) `T` [ガベージコレクション](GBC.md)を強制的に実行する (拡張)
 - (quit) transfers-control ISLisp処理系を終了する(拡張)
 

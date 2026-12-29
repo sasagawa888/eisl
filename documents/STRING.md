@@ -1,11 +1,19 @@
 # string 
 
 # usage
+
+```lisp
 (import "string")
+```
+
+`join` returns an empty string for an empty list or vector.
 
 # spec (test case)
 
-```
+```lisp
+(import "string")
+(import "test")
+
 ($test (string-split "asdf def gh" " ") ("asdf" "def" "gh"))
 ($test (string-split "asdf,def,gh" ",") ("asdf" "def" "gh"))
 ($test (string-slice "hello" 3 5) "lo")
@@ -40,4 +48,10 @@
 ($test (join `("a" "b" "c") #\,) "a,b,c")
 ($test (join `("a" "b" "c") #\z) "azbzc")
 
+($test (join nil ",") "")
+($test (join #() ",") "")
+($test (join nil #\,) "")
+($test (join #() #\,) "")
+
+($finish-tests)
 ```

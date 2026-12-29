@@ -263,5 +263,5 @@
 - (time form) `<object>` Show the time to evaluate 'form' (special form) (extension)
 - (eval form) `<object>` Evaluate 'form' (extension)
 - (compile-file file) `boolean` Compile 'file' (extension)
-- (gbc) `<null>` Force garbage collection (extension)
+- (gbc) `T` Force [garbage collection](GBC.md) (extension)
 - (quit) transfers-control Exit the ISLisp interpreter (extension)

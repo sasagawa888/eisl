@@ -12,7 +12,7 @@
                (ls1 (quick-sort ls)) )
             (if (oddp n)
                 (elt ls1 m)
-                (mean (list (elt ls (- m 1)) (elt ls m))))))
+                (mean (list (elt ls1 (- m 1)) (elt ls1 m))))))
 
     (defpublic mode (ls)
         (let ((ls1 (pack (quick-sort ls))))
@@ -34,7 +34,7 @@
 
     (defun pack1 (x y z)
         (cond ((null z) (cons y nil))
-              ((not (eq x (car z))) (cons y z))
+              ((not (= x (car z))) (cons y z))
               (t (pack1 x (cons (car z) y) (cdr z)))))
 
 
@@ -51,7 +51,9 @@
 
 
     (defpublic minimum (ls)
-        (minimum1 ls *most-positive-float*))
+        (if (null ls)
+            *most-positive-float*
+            (minimum1 (cdr ls) (car ls))))
     
     (defun minimum1 (ls x)
         (cond ((null ls) x) 
@@ -59,7 +61,9 @@
               (t (minimum1 (cdr ls) x))))
 
     (defpublic maximum (ls)
-        (maximum1 ls *most-negative-float*))
+        (if (null ls)
+            *most-negative-float*
+            (maximum1 (cdr ls) (car ls))))
     
     (defun maximum1 (ls x)
         (cond ((null ls) x) 

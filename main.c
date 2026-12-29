@@ -303,6 +303,28 @@ cell *cell_area;
 cell *heap;
 int cell_size;
 #define DEFAULT_CELL_SIZE 20000000
+static const char options[] = "l:m:s:p:e:cfrhvn";
+
+/* Read -m before allocating the heap. Other options can execute Lisp. */
+static int requested_cell_size(int argc, char *argv[])
+{
+    int ch, size = DEFAULT_CELL_SIZE;
+    int saved_opterr = opterr;
+
+    opterr = 0;
+    while ((ch = getopt(argc, argv, options)) != -1) {
+	if (ch == 'm') {
+	    char *end;
+	    long n = strtol(optarg, &end, 10);
+
+	    size = (*end == '\0' && n >= 10 && n <= 20)
+		? (int) n * 1000000 : DEFAULT_CELL_SIZE;
+	}
+    }
+    optind = 1;
+    opterr = saved_opterr;
+    return size;
+}
 
 void alloc_cell(int requested_size)
 {
@@ -378,7 +400,7 @@ int main(int argc, char *argv[])
 	ed_key_up = key_up[2];
     }
 
-    alloc_cell(cell_size);
+    alloc_cell(requested_cell_size(argc, argv));
     init_stok();
     init_cell();
     init_class();
@@ -417,7 +439,7 @@ int main(int argc, char *argv[])
 	if (access("startup.lsp", R_OK) == 0)
 	    f_load(list1(make_str("startup.lsp")), 0);
 
-	while ((ch = getopt(argc, argv, "l:m:s:p:e:cfrhvn")) != -1) {
+	while ((ch = getopt(argc, argv, options)) != -1) {
 	    char *str;
 
 	    switch (ch) {
@@ -456,10 +478,7 @@ int main(int argc, char *argv[])
 		process_flag = true;
 		process_num = strtol(optarg, NULL, 10);
 		break;
-	    case 'm':
-		cell_size = strtol(optarg, NULL, 10) * 1000000;
-		if (cell_size < 10000000 || cell_size > 20000000)
-		    cell_size = DEFAULT_CELL_SIZE;
+	    case 'm':		/* handled before heap allocation */
 		break;
 	    case 'n':
 		puts("EISL runs with network mode.");

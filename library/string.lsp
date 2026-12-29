@@ -119,13 +119,15 @@
 
     (defmethod join1
                ((elements <list>) (joining-string <string>))
-               (let ((joined-string (car elements))
-                     (remaining-elements (cdr elements)) )
-                  (while (consp remaining-elements)
-                     (setf joined-string
-                           (string-append joined-string joining-string (car remaining-elements)))
-                     (setf remaining-elements (cdr remaining-elements)))
-                  joined-string))
+               (if (null elements)
+                   ""
+                   (let ((joined-string (car elements))
+                         (remaining-elements (cdr elements)))
+                      (while (consp remaining-elements)
+                         (setf joined-string
+                               (string-append joined-string joining-string (car remaining-elements)))
+                         (setf remaining-elements (cdr remaining-elements)))
+                      joined-string)))
     (defmethod join1
                ((elements <general-vector>) (joining-string <string>))
                (join1 (convert elements <list>) joining-string))

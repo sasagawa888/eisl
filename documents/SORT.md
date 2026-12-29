@@ -18,7 +18,7 @@ If you need speed, compile first.
 
 ```lisp
 (import "compiler")
-(compile-file "library/sort.lsp)
+(compile-file "library/sort.lsp")
 ```
 
 ```

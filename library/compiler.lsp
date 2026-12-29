@@ -2890,6 +2890,7 @@ defgeneric compile
                   test
                   clos)
             (format stream " == NIL){~%")
+            (format stream "Fcheckgbc(th);~%")
             (comp-for1 stream
                        body
                        (append var1 env)

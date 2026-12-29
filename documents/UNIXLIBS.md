@@ -12,6 +12,19 @@ This library is by no means complete.
 For an example of a more-or-less complete wrapper around the UNIX API, see
 [scsh](https://scsh.net/docu/html/man-Z-H-1.html#node_toc_start).
 
+## Building the wrappers
+
+Compile the wrappers you need before importing them. From the EISL source
+directory, run the following command to build all five wrappers.
+
+```sh
+make library/logger.o library/regex.o library/virtty.o library/i18n.o library/ndbm.o
+```
+
+On Ubuntu, `virtty` requires `libncurses-dev` and `ndbm` requires
+`libgdbm-dev` and `libgdbm-compat-dev`. Install these dependencies before
+building the corresponding wrappers.
+
 ## Syslog
 
 [Syslog](https://man.openbsd.org/syslog)
@@ -23,8 +36,8 @@ It's very simple to use:
 
 ```lisp
 (import "logger")
-...
-  (log-add 'debug "f: x ~A y ~A x y)
+(let ((x 1) (y 2))
+  (log-add 'debug "f: x ~A y ~A" x y))
 ```
 
 ## Regular expressions
@@ -46,14 +59,13 @@ At least, the best description of the interface is a chapter in the
 
 A local extension is some support for menus and forms.
 I don't claim to have great aesthetic taste, so feel free to rework screen layouts, interactions, etc. to be friendlier.
-An example of use is in *example/crud.lsp*.
+Run interactive programs with `eisl -r`. See [example/crud.lsp](../example/crud.lsp) for a menu and form example.
 
 ## Internationalisation
 
-The support I implemented here is limited to Western European languages
-for now.
-However, it should be easily adaptable to any single-byte encoding.
-Supporting East Asian languages is more challenging, I think it might require EISL to change to wchar\_t characters and strings internally.
+The `i18n` library provides message catalogues, encoding conversion and
+locale-dependent operations. Its locale functions were designed for
+single-byte encodings such as Latin-9.
 
 ### Message catalogues
 
@@ -78,23 +90,21 @@ Even then, I tried to make things as transparent as possible.
 
 ### Locale support
 
-This was the least satisfactory part for me.
-My aim was to support four functions to start, strcoll, toupper, tolower and isspace.
-However, OpenBSD have made an (arguably wise) decision to not support the Latin-9 locale, so the code can't work there.
-And I think there is a bug in the OS libraries on macOS 11, even my C test code failed there.
-Things do work as designed on Linux, for what it's worth.
-
-How things are *supposed to* work is something like
+Initialise the locale before using `strcoll`, `toupper`, `tolower` or
+`isspace`. For example, to convert an ASCII letter to uppercase, run
 
 ```lisp
 (import "i18n")
 (defglobal *locname* (safe-setlocale))
 (init-locale *locname*)
-(toupper #\a)  ; But accented letters now work too
+(toupper #\a)  ; => #\A
 ```
 
-At the very least calling `setlocale` is required at the start of curses programs, i.e. virtty programs for eisl.
-This is cleaner as a separate call not coupled to virtty.
+`toupper` and `tolower` process only the first byte of a character.
+In a UTF-8 locale, use them only with ASCII characters. For example,
+`(toupper #\é)` does not reliably produce `#\É`.
+
+Call `safe-setlocale` before starting a `virtty` session.
 
 ## Database
 
@@ -102,8 +112,6 @@ It's not as full-featured as an SQL database, but there is a facility for indexe
 *ndbm.lsp* is a thin wrapper around this library.
 *persist.lsp* is an attempt at something higher level, like semi-transparent object persistence, but it could probably do with some more work.
 *crud.lsp* is an example of using this feature.
-
-Note that for Linux you'll need to install whatever is the equivalent of the `libgdbm-dev` and `libgdm-compat-dev` Ubuntu packages for your distro.
 
 ## Others
 
@@ -113,26 +121,4 @@ module for socket communication.
 
 ## D Programming Language
 
-The interfaces in this section should be considered experimental for now, and subject to change in future without notification.
-
-As an experiment, I did some investigation into extending the Easy-ISLisp interpreter using the [D Programming Language](https://dlang.org/) instead of C. This is tangentially related to when I tried out C++ in a similar role and rejected it as being likely to add way, way too much complexity. Anyway, I'm more and more of the opinion that unsafe languages should no longer be used. I thought the experiment was interesting personally, but this decision is left up to the reader.
-
-I find a few characteristics of D interesting:
-
-* Compilers nowadays have a command-line option "[--betterC](https://dlang.org/spec/betterc.html)" which selects a language subset with no runtime requirements. This is suitable for linking into a larger C-based project without imposing awkward requirements on the rest of the code. At the same time, you keep any D improvements that don't have a cost. I really enjoyed [this](https://dlang.org/blog/2018/06/11/dasbetterc-converting-make-c-to-d/) blog post, but certainly am not suggesting performing a similar rewrite of Easy-ISLisp :-)
-* You can annotate functions as being [@safe](https://dlang.org/articles/safed.html)
-* The syntax is close enough that you can often copy/paste from a C header and it is legal D with minimal changes
-
-Everything in this section is disabled in normal builds. If you want to reproduce the results do the following:
-
-1. Install a D compiler. I used [ldc](https://wiki.dlang.org/LDC), if you use dmd or gdc instead you'll have to change the makefile accordingly.
-2. Remove the definition of f_getenv() in extension.c
-3. Add $(OBJ_D) as a dependency of the "eisl" target in the makefile
-
-This has the effect of using a D implementation of the "getenv" extension instead of the C one. Encouragingly, the binary size is very similar because "-betterC" doesn't add much overhead over C.
-
-If you want to add other functions implemented in D you will probably need to use more of the functions in *eisl.h*. Because the syntax is similar, for a first pass just copy/paste the declarations you need from *eisl.h* to *disl.d* which is it's D equivalent (a module of declarations only, no definitions).
-
-If anyone does continue this work, the D *core.std* libraries might be better replaced by something like [libmir](https://www.libmir.org/).
-
-As I said, this is all just an experiment but I thought it was interesting. Maybe someone else will too.
+Easy-ISLisp does not currently support extensions written in D.

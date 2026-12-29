@@ -55,12 +55,17 @@
 
 
 (defun tk:init ()
- (c-lang 
- "interp = Tcl_CreateInterp();
-  Tcl_Init(interp);               
-  Tk_Init(interp); 
-  Tcl_CreateObjCommand(interp, \"eisl_eval\", proc_eval, NULL, NULL);
-  "))
+  (let ((message nil))
+    (c-lang
+      "Tcl_Interp *new_interp = Tcl_CreateInterp();
+       if (Tcl_Init(new_interp) != TCL_OK || Tk_Init(new_interp) != TCL_OK) {
+           MESSAGE = Fmakestr(Tcl_GetStringResult(new_interp));
+           Tcl_DeleteInterp(new_interp);
+       } else {
+           interp = new_interp;
+           Tcl_CreateObjCommand(interp, \"eisl_eval\", proc_eval, NULL, NULL);
+       }")
+    (if message (error "tk:init failed" message))))
 
 (defun tk:label (obj :rest l)
   (let ((opt (tk:option l)))

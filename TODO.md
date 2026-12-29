@@ -7,48 +7,27 @@
 - [x] **bignum から浮動小数点数への変換精度**　変換途中の丸め誤差を解消した。10¹⁸〜10³⁰⁸ の整数値を持つ浮動小数点数とその負数を整数にして元の値と比較したところ、正負それぞれ291件中199件あった不一致が0件になった。
 - [x] **2⁵³ 付近とそれ以上の混合比較**　異なる値を等しいと判定していた。修正後は `(> 9007199254740993 9007199254740992.0)` が `T` を返し、境界値など300件の不一致が128件から0件になった。
 
-## 保留事項
+## Ver5.96 で確認・対応した項目
 
-- [ ] **`labels` で組み込み関数名を使った場合のコンパイラ不一致（保留）**　`verify/stress1.lsp` の `test-labels8` は `labels` 内で `+` を `(x y) -> (* x y)` と定義し、`(test-labels8 3)` が `30` になることを期待する。Linux x86-64 の Easy-ISLisp Ver5.87 で、インタプリタは修正前 `13`、局所関数を優先する変更後 `30`。コンパイル版は修正前後とも `13`。
+### 修正・解消を確認したもの
 
-  インタプリタでは `syntax.c` の `f_labels` が関数をレキシカル環境に登録する一方、`main.c` の `eval` が `subrp` / `fsubrp` を `functionp` より先に判定していた。`eval` の判定順変更で局所関数が組み込み関数より先に呼ばれ、stress1 のインタプリタ実行は期待値と一致した。
+- [x] **`labels` による組み込み関数名の局所定義**　`verify/stress1.lsp` の `(test-labels8 3)` は、インタプリタ版とコンパイル版の両方で期待値の `30` を返した。`(run-all)` の結果も一致した。
+- [x] **四元数の除算 `qdiv`**　`library/quaternion.lsp` で右除算 `(qmul x (inverse y))` を採用した。両実行形式で `i / j = −k` とゼロ除算の例外通知を確認した。
+- [x] **インタプリタの `catch` とコンパイル済み関数の `throw`**　コンパイル側に有効な受け先がない場合はインタプリタの `throw` 処理を使い、途中で抜けた `catch` の状態も復元するようにした。`example/edlisp.o` のロード後に `(catch 'exit (eval* 'not-bound nil))` を実行すると、未定義変数のメッセージを表示して `NIL` を返す。
+- [x] **コンパイル版 formatter の入れ子の S 式**　`library/compiler.lsp` の `comp-cons` で引数を左から順に評価し、第2引数の評価中は第1引数の値を GC から保護するようにした。階乗関数の整形結果がソース版と一致した。
+- [x] **Prolog の空リスト処理**　`example/prolog.lsp` の `variantp` で `consp` を確認してから `car` を呼ぶようにした。`(defun foo () 1)` に対して `Existence error` を表示した後も入力を続けられる。
 
-  コンパイラの `library/compiler.lsp` は2引数の `=`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, `mod`, `eq` を `comp-numeric` に送り、直接演算コードを出力する。局所関数 `+` がある場合もこの経路を通る点が原因候補。`function-arg` に名前がある場合にこの最適化を避ける変更を一度試したが、コンパイル結果は依然 `13` だったため取り消した。したがってコンパイラの根本原因は未確定。
+### 現行の制約・仕様を明文化したもの
 
-  再現確認は `./eisl -r -e '(progn (load "verify/stress1.lsp") (format (standard-output) "~S~%" (run-all)))'` と、`./eisl -c -e '(compile-file "verify/stress1.lsp")'` の後に `./eisl -r -e '(progn (load "verify/stress1.o") (format (standard-output) "~S~%" (run-all)))'`。コンパイル版の `run-all` では該当値だけ `13`、期待値は `30`。コンパイラ修正と再検証が残る。
+- [x] **コンパイラでの局所関数の参照**　`lambda` 内からの局所関数呼び出し、`#'` による参照、`flet` のスコープの制約を [COMPILER.md](documents/COMPILER.md#lambda-limitation) に明記した。`library/combination.lsp` の順列・重複順列では `for` を使って制約を回避した。コンパイラ自体の制約は残る。
+- [x] **Prolog の組み込み述語一覧**　[PROLOG.md](documents/PROLOG.md#built-in-predicates) を `setup` に登録された20述語に合わせ、未実装の8述語を一覧から除いた。
+- [x] **Lisp からの Prolog の利用**　[PROLOG.md](documents/PROLOG.md#calling-from-islisp) に、公開関数は `prolog` のみと明記した。旧サンプル `example/prolog-test.lsp` が使う Lisp 関数 `assert`、`-?`、`~?` は現行モジュールでは利用できない。
 
+### 検証
 
-- [ ] **コンパイラでの局所関数の参照（保留）**　`labels` や `flet` の局所関数を内側の `lambda` から呼ぶと、生成された C 関数から局所定義が見えず、実行時に未解決シンボルで異常終了する。コンパイル版の `library/combination.lsp` では `permutation` と `permutation-with-repetition` が該当する。同名の大域関数があると、次の例ではエラーなしに大域関数を呼び、誤った値を返す。
+Linux x86-64 で `make lisp` と `sh verify/all.sh` が正常終了した。`cons` の評価順序・GC と `catch` / `throw` の回帰テストは、`tests/compiler-order.lsp` のソース版とコンパイル版をそれぞれロードし、`tests/compiler-order-check.lsp` を実行して確認した。
 
-  ```lisp
-  (defun bump (y) (+ y 100))
-  (defun probe (x)
-    (labels ((bump (y) (+ y 1)))
-      (mapcar (lambda (z) (bump z)) x)))
-  (probe '(1 2))  ; インタプリタでは (2 3)、コンパイル版では (101 102)
-  ```
+## 新たに確認した要検討事項
 
-  大域関数 `bump` の定義を除くとコンパイル版は `undefined symbol: BUMP` で停止する。両現象とも2026年5月の改良前（`399cabc4`）と改良後（`5057b9cb`）で再現。既知の制限については [COMPILER.md の Lambda Limitation](documents/COMPILER.md#lambda-limitation) を参照。
-
-- [ ] **四元数の除算 `qdiv`（保留）**　`library/quaternion.lsp` の `qdiv` は第2引数を使わず、分母に第1引数の成分の和を使っている。`(import "quaternion")` 後に `(qdiv (quaternion 1 2 3 4) (quaternion 5 6 7 8))` を実行すると、未定義の `qmult` を呼んで停止する。右除算 `(qmul x (inverse y))` と左除算 `(qmul (inverse y) x)` のどちらを採用するか決めてから修正する。回帰テストでは `i / j`（右除算は −k、左除算は k）とゼロ除算を確認する。
-
-- [ ] **インタプリタの `catch` でコンパイル済み関数の `throw` を受けると異常終了（保留）**　`example/edlisp.lsp` をコンパイルし、次の2式を含むファイルを `./eisl -s` で実行する。
-
-  ```lisp
-  (load "example/edlisp.o")
-  (catch 'exit (eval* 'not-bound nil))
-  ```
-
-  `error*` が `Undefined variable NOT-BOUND` を表示し、`(throw 'exit nil)` により `catch` が `NIL` を返すはずだが、メッセージの表示後にセグメンテーションフォルト（終了コード139）が発生する。Linux x86-64 で教育用インタプリタの修正前後ともに再現。コンパイル版の `(islisp)` 内では同じ未定義変数エラー後も入力を続けられた。根本原因は未確認。
-
-- [ ] **コンパイル版 formatter で入れ子のS式が崩れる（保留）**　library/formatter.lsp をコンパイルして library/formatter.o を作り、formatter に stdio を渡して次のような入れ子の式を入力すると、リストの括弧や演算子の位置が崩れた出力になる。
-
-  (defun fact (n) (if (= n 0) 1 (* n (fact (- n 1)))))
-
-  ソース版では整形結果が正常で、コンパイル版だけで再現する。修正前の library/formatter.lsp でも同様の出力を確認した。直近の変更で追加した入れ子の式のEOF検出とは別の問題とみられるが、原因は未特定。インタプリタ版での使用は正常。
-
-- [ ] **Prolog の組み込み述語とマニュアルの不一致（保留）**　`documents/PROLOG.md` にある `load`、`system`、`defun`、`defgeneric`、`defmethod`、`findall`、`length`、`member` は `example/prolog.lsp` の `setup` に登録されていない。`(load "./example/prolog.lsp")`、`(prolog)` の順に実行し、`(member a (a b))` を入力すると `YES` ではなく `Existence error` になる。各述語を実装するか、対応一覧を現状に合わせるか決める。
-
-- [ ] **Lisp から Prolog を利用する例が動作しない（保留）**　`example/prolog.lsp` の `peisl` モジュールが公開する関数は `prolog` のみ。ロード後に Lisp 側で `(assert '(human jhon))` を実行すると `Unbound function at EVAL ASSERT` になる。`-?` と `~?` も未定義で、`example/prolog-test.lsp` は3行目で停止する。組み込み用の関数を提供するか、`documents/PROLOG.md` とサンプルを見直すか決める。提供する場合は、掲載例で `_x` の値が `JHON` になることと、`findall` を使うサンプルの `(foo)` を確認する。
-
-- [ ] **Prolog で空リストを含む入力がデバッガに落ちる（保留）**　`(prolog)` のプロンプトで `(defun foo () 1)` を入力すると `Not a cons at CAR NIL` が発生し、EISL のデバッガに入る。`(defun foo (x) x)` では `Existence error` を表示して入力を続けられる。`example/prolog.lsp` の `findvar1` から呼ばれる `variantp` が空リストに `car` を適用する可能性を調べ、未登録の述語でも Prolog の入力を続けられることを確認する。
+- [ ] **順列の指定数が要素数を超える場合**　`library/combination.lsp` のロード後に `(permutation #'print 3 '(a b))` を実行すると、両実行形式で `(cdr nil)` によるエラーが発生する。`selects` に空リストが渡る場合の扱いを検討する。
+- [ ] **書式文字列中のバックスラッシュ**　関数内の `(format stream "printf(\"hello\\n\");~%")` は、インタプリタ版では `printf("hello\n");`、コンパイル版では `printf("hellon");` を出力する。連続したアポストロフィの特殊処理を廃止する前から再現している。

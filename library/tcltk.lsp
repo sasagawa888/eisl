@@ -29,13 +29,13 @@
 (defun tk:bind (obj event func)
   (let ((cmd (tk:function func)))
     (c-lang 
-      "strcpy(buff,''bind .'');
+      "strcpy(buff,\"bind .\");
        strcat(buff,str_to_lower(Fgetname(OBJ)));
-       strcat(buff,''  '');
+       strcat(buff,\"  \");
        strcat(buff,Fgetname(EVENT));
-       strcat(buff,''  '');
+       strcat(buff,\"  \");
        strcat(buff,Fgetname(CMD));
-       strcat(buff,''\n'');
+       strcat(buff,\"\\n\");
        Tcl_Eval(interp,buff);")))
 
 (defun tk:command-option (x)
@@ -70,66 +70,66 @@
 (defun tk:label (obj :rest l)
   (let ((opt (tk:option l)))
     (c-lang 
-      "strcpy(buff,''label .'');
+      "strcpy(buff,\"label .\");
        strcat(buff,str_to_lower(Fgetname(OBJ)));
        strcat(buff,Fgetname(OPT));
-       strcat(buff,''\n'');
+       strcat(buff,\"\\n\");
        Tcl_Eval(interp,buff);")))
 
 (defun tk:button (obj :rest l)
   (let ((opt (tk:option l)))
     (c-lang 
-      "strcpy(buff,''button .'');
+      "strcpy(buff,\"button .\");
        strcat(buff,str_to_lower(Fgetname(OBJ)));
        strcat(buff,Fgetname(OPT));
-       strcat(buff,''\n'');
+       strcat(buff,\"\\n\");
        Tcl_Eval(interp,buff);")))
 
 
 (defun tk:radiobutton (obj :rest l)
   (let ((opt (tk:option l)))
     (c-lang 
-      "strcpy(buff,''radiobutton .'');
+      "strcpy(buff,\"radiobutton .\");
        strcat(buff,str_to_lower(Fgetname(OBJ)));
        strcat(buff,Fgetname(OPT));
-       strcat(buff,''\n'');
+       strcat(buff,\"\\n\");
        Tcl_Eval(interp,buff);")))
 
 (defun tk:checkbutton (obj :rest l)
   (let ((opt (tk:option l)))
     (c-lang 
-      "strcpy(buff,''checkbutton .'');
+      "strcpy(buff,\"checkbutton .\");
        strcat(buff,str_to_lower(Fgetname(OBJ)));
        strcat(buff,Fgetname(OPT));
-       strcat(buff,''\n'');
+       strcat(buff,\"\\n\");
        Tcl_Eval(interp,buff);")))
 
 (defun tk:listbox (obj :rest l)
   (let ((opt (tk:option l)))
     (c-lang 
-      "strcpy(buff,''listbox .'');
+      "strcpy(buff,\"listbox .\");
        strcat(buff,str_to_lower(Fgetname(OBJ)));
        strcat(buff,Fgetname(OPT));
-       strcat(buff,''\n'');
+       strcat(buff,\"\\n\");
        Tcl_Eval(interp,buff);")))
 
 (defun tk:scrollbar (obj :rest l)
   (let ((opt (tk:option l)))
     (c-lang 
-      "strcpy(buff,''scrollbar .'');
+      "strcpy(buff,\"scrollbar .\");
        strcat(buff,str_to_lower(Fgetname(OBJ)));
        strcat(buff,Fgetname(OPT));
-       strcat(buff,''\n'');
+       strcat(buff,\"\\n\");
        Tcl_Eval(interp,buff);")))
 
 (defun tk:menu (obj :rest l)
   (let ((objects (tk:objects obj))
         (opt (tk:option l)))
     (c-lang 
-      "strcpy(buff,''menu '');
+      "strcpy(buff,\"menu \");
        strcat(buff,Fgetname(OBJECTS));
        strcat(buff,Fgetname(OPT));
-       strcat(buff,''\n'');
+       strcat(buff,\"\\n\");
        Tcl_Eval(interp,buff);")))
 
 
@@ -139,9 +139,9 @@
         (opt (tk:option l)))
     (c-lang 
       "strcpy(buff,Fgetname(OBJECTS));
-       strcat(buff,'' configure '');
+       strcat(buff,\" configure \");
        strcat(buff,Fgetname(OPT));
-       strcat(buff,''\n'');
+       strcat(buff,\"\\n\");
        Tcl_Eval(interp,buff);")))
 
 
@@ -150,48 +150,48 @@
         (opt (tk:option l)))
     (c-lang 
       "strcpy(buff,Fgetname(OBJECTS));
-       strcat(buff,'' add '');
+       strcat(buff,\" add \");
        strcat(buff,Fgetname(CLASS));
-       strcat(buff,'' '');
+       strcat(buff,\" \");
        strcat(buff,Fgetname(OPT));
-       strcat(buff,''\n'');
+       strcat(buff,\"\\n\");
        Tcl_Eval(interp,buff);")))
 
 (defun tk:canvas (obj :rest l)
   (let ((opt (tk:option l)))
     (c-lang 
-      "strcpy(buff,''canvas .'');
+      "strcpy(buff,\"canvas .\");
        strcat(buff,str_to_lower(Fgetname(OBJ)));
        strcat(buff,Fgetname(OPT));
-       strcat(buff,''\n'');
+       strcat(buff,\"\\n\");
        Tcl_Eval(interp,buff);")))       
 
 (defun tk:create (obj class :rest l)
   (let ((opt (tk:option l)))
     (c-lang 
-      "strcpy(buff,''.'');
+      "strcpy(buff,\".\");
        strcat(buff,str_to_lower(Fgetname(OBJ)));
-       strcat(buff,'' create '');
+       strcat(buff,\" create \");
        strcat(buff,str_to_lower(Fgetname(CLASS)));")
     (c-lang   
       "strcat(buff,Fgetname(OPT));
-       strcat(buff,''\n'');
+       strcat(buff,\"\\n\");
        Tcl_Eval(interp,buff);
        res = Fmakeint(atoi(Tcl_GetStringResult(interp)));")))       
 
 (defun tk:pack (:rest l)
   (let ((obj (tk:packs l)))
   (c-lang 
-  "strcpy(buff,''pack '');
+  "strcpy(buff,\"pack \");
    strcat(buff,str_to_lower(Fgetname(OBJ)));
-   strcat(buff,''\n'');
+   strcat(buff,\"\\n\");
    Tcl_Eval(
     interp,buff);")))
 
 (defun tk:update ()
   (c-lang 
-  "strcpy(buff,''update'');
-   strcat(buff,''\n'');
+  "strcpy(buff,\"update\");
+   strcat(buff,\"\\n\");
    Tcl_Eval(
     interp,buff);"))
 
@@ -202,20 +202,20 @@
 (defun tk:command (cmd)
     (c-lang 
       "strcpy(buff,Fgetname(CMD));
-       strcat(buff,''\n'');
-       printf(''%s'',buff);
+       strcat(buff,\"\\n\");
+       printf(\"%s\",buff);
        Tcl_Eval(interp,buff);
-       printf(''%s\n'', Tcl_GetStringResult(interp));")
+       printf(\"%s\\n\", Tcl_GetStringResult(interp));")
     t)
 
 (defun tk:winfo (class object)
    (let ((obj (tk:objects object)))
      (c-lang     
-       "strcpy(buff,''winfo '');
+       "strcpy(buff,\"winfo \");
         strcat(buff,Fgetname(CLASS));
-        strcat(buff,'' '');
+        strcat(buff,\" \");
         strcat(buff,Fgetname(OBJ));
-        strcat(buff,''\n'');")
+        strcat(buff,\"\\n\");")
      (c-lang    
        "Tcl_Eval(interp,buff);
         res = Fmakeint(atoi(Tcl_GetStringResult(interp)));

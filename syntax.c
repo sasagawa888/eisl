@@ -335,7 +335,7 @@ int f_letstar(int arglist, int th)
 
 int f_dynamic_let(int arglist, int th)
 {
-    int arg1, arg2, save, res, temp;
+    int arg1, arg2, save, res, temp, base, i;
 
     arg1 = car(arglist);
     arg2 = cdr(arglist);
@@ -366,28 +366,21 @@ int f_dynamic_let(int arglist, int th)
 	temp = cdr(temp);
     }
 
-    save = dp[0];
+    save = dp[th];
     res = NIL;
-    while (arg1 != NIL) {
-	int dp1, sym, val;
-
-	dp1 = dp[0];
-	dp[0] = save;
-	shelter_push(dp1, th);
-	sym = caar(arg1);
-	if (!symbolp(sym))
-	    error(NOT_SYM, "dynamic-let", sym, th);
-	val = eval(cadar(arg1), th);
-	dp[0] = dp1;
-	shelter_pop(th);
-	add_dyn_env(sym, val, th);
-	arg1 = cdr(arg1);
-    }
+    /* Keep all values live until the last initializer has run in the outer environment. */
+    base = lp[th];
+    for (temp = arg1; temp != NIL; temp = cdr(temp))
+	shelter_push(eval(cadar(temp), th), th);
+    i = base;
+    for (temp = arg1; temp != NIL; temp = cdr(temp))
+	add_dyn_env(caar(temp), shelter[i++][th], th);
+    lp[th] = base;
     while (arg2 != NIL) {
 	res = eval(car(arg2), th);
 	arg2 = cdr(arg2);
     }
-    dp[0] = save;
+    dp[th] = save;
     return (res);
 }
 
@@ -1086,6 +1079,7 @@ int f_return_from(int arglist, int th)
 int f_catch(int arglist, int th)
 {
     int arg1, arg2, tag, ret, res, save, save_handler, save_dp;
+    int save_lp = lp[th], index;
 
     save = sp[th];
     arg1 = car(arglist);	/* tag */
@@ -1110,7 +1104,7 @@ int f_catch(int arglist, int th)
     /* handlers and dynamic bindings are restored when throw exits catch */
     save_handler = error_handler;
     save_dp = dp[0];
-    cp = catch_pt;
+    index = cp = catch_pt;
     catch_pt++;
 
     if (catch_pt >= CTRLSTK)
@@ -1126,9 +1120,10 @@ int f_catch(int arglist, int th)
 	catch_pt = cp + 1;
 	return (res);
     } else if (ret == 1) {
-	/* after execution of arg2 tag arg1 is not neccesally */
-	cp--;
-	catch_pt = cp + 1;
+	/* A throw can skip nested catches and compiled shelter pops. */
+	catch_pt = index;
+	cp = index - 1;
+	lp[th] = save_lp;
 	/* clean-ups were executed before this. see f_unwind_protect */
 
 	/* restore error-handler and dynamic bindings of catch */

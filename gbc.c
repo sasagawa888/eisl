@@ -131,9 +131,6 @@ void gbc_sequence(void)
     /* mark local environment */
     for (j = 0; j <= mt_queue_num; j++)
 	mark_cell(ep[j]);
-    /* mark dynamic environment */
-    for (j = 0; j <= mt_queue_num; j++)
-	mark_cell(dp[j]);
     /* mark stack */
     for (j = 0; j <= mt_queue_num; j++) {
 	for (i = 0; i < sp[j]; i++)
@@ -165,7 +162,7 @@ void gbc_sequence(void)
     }
     /* mark dynamic environment */
     for (j = 0; j <= mt_queue_num; j++) {
-	for (i = 0; i <= dp[j]; i++)
+	for (i = 0; i < dp[j]; i++)
 	    mark_cell(dynamic[i][1][j]);
     }
     /* mark generic_list */

@@ -166,7 +166,7 @@
 
     ;; write symbol number string object
     (defun pp-string (x)
-        (format output-stream x))
+        (format output-stream "~A" x))
 
     ;; write comment
     (defun pp-comment (x)
@@ -299,7 +299,7 @@
            (pp1 (elt x 2) lm1)
            (if (cdr (cdr (cdr x)))
                (newline lm1))
-           (pp1 (elt x 3) lm1)
+           (pp-body (cdr (cdr (cdr x))) lm1)
            (if otomo
                (pp-string ")")
                (pp-string " )"))
@@ -563,7 +563,7 @@
     ;;if file-end return eof symbol
     ;;if delimiter return the character
     ;;if empty line return ""
-    ;;if string return extended string. e.g.""NIL""
+    ;; Keep the original quotes and escapes in string tokens.
     ;;if quote return ("'" elt1 elt2 ...)
     ;;if backquote return ("`" elt1 elt2 ...)
     ;;if unquote return ("," elt1 elt2 ...)
@@ -586,17 +586,16 @@
                     ((char= char #\null) "") ;empty line
                     ((delimiter-p char) char) ;delimiter
                     ((char= char #\") ;string e.g. "asdf"
-                     (setq token (cons #\' (cons #\' token)))
+                     (setq token (cons #\" token))
                      (setq char (getc))
                      (while (not (char= char #\"))
                         (setq token (cons char token))
                         (cond ((char= char #\\) (setq token (cons (getc) token))))
                         (setq char (getc)))
-                     (setq token (cons #\' (cons #\' token)))
+                     (setq token (cons #\" token))
                      (convert-to-string (reverse token)))
                     ((and (char= char #\#) (char= (look) #\\)) ;character e.g. "#a" double 
                      (setq token (cons (getc) (cons char nil)))
-                     (setq token (cons #\\ token))
                      (setq token (cons (getc) token))
                      (setq char (getc))
                      (while (not (delimiter-p char))

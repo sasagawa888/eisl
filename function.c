@@ -3490,13 +3490,12 @@ int f_set_slot_value(int arglist, int th)
 int f_format(int arglist, int th)
 {
 
-    int arg1, arg2, args, i, save, n, quote_flag;
+    int arg1, arg2, args, i, save, n;
     char *str, c;
 
     arg1 = car(arglist);	/* output-stream */
     arg2 = cadr(arglist);	/* format-string */
     args = cddr(arglist);	/* data */
-    quote_flag = 0;
     if (!output_stream_p(arg1))
 	error(NOT_OUT_STREAM, "format", arg1, th);
     if (!stringp(arg2))
@@ -3508,7 +3507,7 @@ int f_format(int arglist, int th)
     i = 0;
     c = str[i];
     while (c != 0) {
-	if (c == '~' && quote_flag == 0) {
+	if (c == '~') {
 	    i++;
 	    c = str[i];
 	    if (c == 'A') {
@@ -3601,30 +3600,16 @@ int f_format(int arglist, int th)
 	    }
 
 	    i++;
-	} else if (c == '\\' && str[i + 1] == '\\' && quote_flag == 0) {
+	} else if (c == '\\' && str[i + 1] == '\\') {
 	    output_char(output_stream, c);
 	    i++;
 	    i++;
 	    c = str[i];
 	    output_char(output_stream, c);
 	    i++;
-	} else if (c == '\\' && quote_flag == 0)
+	} else if (c == '\\')
 	    i++;
-	else if (c == '\\' && quote_flag == 1) {
-	    output_char(output_stream, c);
-	    i++;
-	    c = str[i];
-	    output_char(output_stream, c);
-	    i++;
-	} else {
-	    if (c == '\'' && str[i + 1] == '\'') {
-		if (quote_flag == 0)
-		    quote_flag = 1;
-		else
-		    quote_flag = 0;
-		c = '"';
-		i++;
-	    }
+	else {
 	    output_char(output_stream, c);
 	    i++;
 	    start_flag = false;

@@ -35,3 +35,19 @@ cmp expected actual
 { echo "(formatter 'stdio)"; cat input; } | "$eisl" -f -r >repl
 grep -F '(defun plus1 (x)' repl >/dev/null
 grep -F '(+ x 1)' repl >/dev/null
+
+# Formatting must preserve literal tokens and every form in a method body.
+cat >forms.lsp <<'LISP'
+(defun literals () (list "abc" "~A~%" "x\"y" "''abc''" #\a #\\))
+(defmethod empty-method ())
+(defmethod many-forms :before (x) (print x) (+ 1 x))
+LISP
+"$eisl" -f -e "(formatter 'stdio)" <forms.lsp >formatted.lsp
+"$eisl" -r -e '(let ((a (open-input-file "forms.lsp"))
+                    (b (open-input-file "formatted.lsp"))
+                    (end (gensym)))
+                (for ((i 0 (+ i 1))) ((= i 3))
+                  (if (not (equal (read a) (read b)))
+                      (error "Formatter changed form ~A" i)))
+                (if (not (eq (read b nil end) end))
+                    (error "Extra formatter output" nil)))'

@@ -32,9 +32,9 @@
          (z3 (+ (* x0 y3) (* x1 y2) (- (* x2 y1)) (* x3 y0))))
       (quaternion z0 z1 z2 z3)))
 
+;; Right division: (x / y) * y = x.
 (defun qdiv (x y)
-   (let ((c (quotient 1 (+ (r x) (i x) (j x) (k x)))))
-      (qmult (quaternion c 0 0 0) (qmult x (conjugate x)))))
+  (qmul x (inverse y)))
       
 
 (defun qnorm-squared (x)

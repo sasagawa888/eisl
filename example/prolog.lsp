@@ -309,7 +309,7 @@ builtin predicate
         (eq x '_))
 
     (defun variantp (x)
-        (and (listp x) (eq (car x) '%)))
+        (and (consp x) (eq (car x) '%)))
 
     (defun deref (x env)
         (cond ((null x) nil)

@@ -95,18 +95,15 @@ These are used to compile generic functions.
 The interpreter evaluates the generic function once organizes and saves all methods,
 and compiler extracts methods and converts it to SUBR.
 
-```lisp
-(format stream string)
-```
-has extended behavior when there are two single quotes in a string.
-Special character controls such as ~% between consecutive single quotes are ignored.
-Also, two consecutive single quotes are converted to one double quote.
-This is useful for converting Lisp code to C code by pooling into a string stream and outputting to a file. 
+## Quoting strings in generated C code
 
-```
-> (format (standard-output) "''hello~% world~A ''")
-"hello~% world~A "NIL
-> 
+Two consecutive apostrophes in a `format` control string are literal.
+They leave directives such as `~A` and `~%` active. Use `\"` for a double
+quote and `~~` for a literal tilde. For example, this form writes
+`puts("hello");` followed by a newline.
+
+```lisp
+(format stream "puts(\"hello\");~%")
 ```
 
 # Implementation of lambda
@@ -207,22 +204,63 @@ The block tag must be different from function name. If use same symbol, compiled
 
 # Lambda Limitation
 
-The compiler currently does not support calling local functions defined by `labels` from inside `lambda` expressions.
-
-Example:
+In compiled code, a `lambda` cannot call a local function defined by
+an enclosing `labels` or `flet`. The compiler generates a nested C function
+for the local definition and a separate static C function for the
+`lambda`. The static function cannot see the nested definition.
 
 ```lisp
-(labels ((foo (x)
-           (+ x 1)))
-  (mapcar (lambda (n)
-            (foo n))
-          '(1 2 3)))
+(defun bump (y) (+ y 100))
+
+(defun via-labels (x)
+  (labels ((bump (y) (+ y 1)))
+    (mapcar (lambda (z) (bump z)) x)))
 ```
 
-This limitation exists because `labels` functions are compiled as GCC local functions, while `lambda` expressions are compiled as independent static C functions. Therefore, a lambda-generated function cannot directly reference a local function defined inside another C function.
+The interpreter returns `(2 3)` for `(via-labels '(1 2))`. Compiled code
+can silently call the global `bump` and return `(101 102)`. Without a
+global definition, the call can terminate EISL with an undefined symbol
+error. Replacing `labels` with `flet` has the same limitation.
 
-This restriction applies only to compiled code. The interpreter supports this construct correctly.
+## Passing a local function with `#'`
 
+The compiled form of `#'bump` (equivalently, `(function bump)`) looks up
+the global function binding. This also affects calls without an explicit
+`lambda`. With the global `bump` above, the following example gives the
+same two results as `via-labels`.
+
+```lisp
+(defun via-function (x)
+  (labels ((bump (y) (+ y 1)))
+    (mapcar #'bump x)))
+```
+
+For a nonrecursive callback, pass a `lambda` directly. This version
+returns `(2 3)` for `(via-lambda '(1 2))` in both execution modes.
+
+```lisp
+(defun via-lambda (x)
+  (mapcar (lambda (y) (+ y 1)) x))
+```
+
+## Scope of `flet` definitions
+
+Avoid reusing an outer function name when the body of a local `flet`
+definition needs to call that outer function.
+
+```lisp
+(defun stepper (n) (+ n 100))
+
+(defun scope-flet ()
+  (flet ((stepper (n) (if (= n 0) 0 (stepper 0))))
+    (stepper 1)))
+```
+
+The interpreter returns `100` for `(scope-flet)` because `(stepper 0)`
+refers to the outer definition. The compiler can treat the call as
+recursive, as in `labels`, and return `0`. To call the outer function
+reliably, rename the local definition and its call in the body of
+`flet`, leaving `(stepper 0)` unchanged.
 
 # Some More Limitations
 

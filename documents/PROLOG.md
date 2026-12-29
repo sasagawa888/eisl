@@ -59,7 +59,7 @@ e.g. (-? '(human jhon))
 
 e.g. 
 ```
-(let ((env (~? '(human _x))))
+(let ((env (-? '(human _x))))
    (~? '_x env))
 ```
 

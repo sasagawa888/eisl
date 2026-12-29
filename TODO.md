@@ -46,3 +46,9 @@
   (defun fact (n) (if (= n 0) 1 (* n (fact (- n 1)))))
 
   ソース版では整形結果が正常で、コンパイル版だけで再現する。修正前の library/formatter.lsp でも同様の出力を確認した。直近の変更で追加した入れ子の式のEOF検出とは別の問題とみられるが、原因は未特定。インタプリタ版での使用は正常。
+
+- [ ] **Prolog の組み込み述語とマニュアルの不一致（保留）**　`documents/PROLOG.md` にある `load`、`system`、`defun`、`defgeneric`、`defmethod`、`findall`、`length`、`member` は `example/prolog.lsp` の `setup` に登録されていない。`(load "./example/prolog.lsp")`、`(prolog)` の順に実行し、`(member a (a b))` を入力すると `YES` ではなく `Existence error` になる。各述語を実装するか、対応一覧を現状に合わせるか決める。
+
+- [ ] **Lisp から Prolog を利用する例が動作しない（保留）**　`example/prolog.lsp` の `peisl` モジュールが公開する関数は `prolog` のみ。ロード後に Lisp 側で `(assert '(human jhon))` を実行すると `Unbound function at EVAL ASSERT` になる。`-?` と `~?` も未定義で、`example/prolog-test.lsp` は3行目で停止する。組み込み用の関数を提供するか、`documents/PROLOG.md` とサンプルを見直すか決める。提供する場合は、掲載例で `_x` の値が `JHON` になることと、`findall` を使うサンプルの `(foo)` を確認する。
+
+- [ ] **Prolog で空リストを含む入力がデバッガに落ちる（保留）**　`(prolog)` のプロンプトで `(defun foo () 1)` を入力すると `Not a cons at CAR NIL` が発生し、EISL のデバッガに入る。`(defun foo (x) x)` では `Existence error` を表示して入力を続けられる。`example/prolog.lsp` の `findvar1` から呼ばれる `variantp` が空リストに `car` を適用する可能性を調べ、未登録の述語でも Prolog の入力を続けられることを確認する。

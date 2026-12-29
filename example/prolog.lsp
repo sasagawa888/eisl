@@ -155,7 +155,7 @@ builtin predicate
         (set-property (lambda (x env) (if (not (= (elt x 0) (elt x 1)))
                              env
                              'no))
-                      '=
+                      '/=
                       'builtin)
         (set-property (lambda (x env) (if (> (elt x 0) (elt x 1))
                              env

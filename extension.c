@@ -962,6 +962,7 @@ void profiler(int sym, double time)
 
     i = GET_PROF(sym);
     if (i == NIL) {
+	i = prof_pt;
 	SET_PROF(sym, prof_pt);
 	prof_sym[prof_pt++] = sym;
     }

@@ -33,7 +33,7 @@ John McCarthy published the first paper on Lisp in 1960 while a research fellow 
 |list        | (a b c)     |  '(a b c)   |
 |formula     | sin[2+3]    |(sin (+ 2 3))|
 |cond-clause |[atom[x]->t; |(cond ((atom x) t)|
-|            | t->nil]     |      (t nil)|
+|            | t->nil]     |     (t nil))|
 |quit        | quit[]      |(quit)| 
 
 # example

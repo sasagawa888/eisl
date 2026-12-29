@@ -1,27 +1,40 @@
-# GNUPLOT
-```
+# Gnuplot
+
+Install gnuplot on Debian or Ubuntu.
+
+```sh
 sudo apt-get install gnuplot
 ```
 
-# usage
+## Build and run
+
+From the EISL source directory, compile the plot library and start EISL.
+
+```sh
+make library/plot.o
+EASY_ISLISP="$PWD" ./eisl
 ```
-(import "plot")
-```
 
-# Spec
+Setting `EASY_ISLISP` for this session makes `(import "plot")` use the
+local `library/plot.o`. Otherwise, EISL may load an older installed copy.
 
-### (open-plot)
-invoke GNUPLOT with pipe.
+## Functions
 
-### (send-plot str)
-send message to GNUPLOT with pipe.
+### `(open-plot)`
+Start `gnuplot -persist` and open a pipe to it.
 
-### (close-plot)
-end GNUPLOT. close the pipe.
+### `(send-plot str)`
+Send one command to gnuplot through the pipe.
 
-# Example
+### `(close-plot)`
+Close the pipe to gnuplot.
 
-```
+## Example
+
+Enter the following forms at the EISL prompt. The final call to `(foo)`
+plots the sine and cosine curves on the same axes.
+
+```lisp
 (import "plot")
 
 (defun foo ()
@@ -34,4 +47,5 @@ end GNUPLOT. close the pipe.
     (send-plot "plot sin(x),cos(x)")
     (close-plot))
 
+(foo)
 ```

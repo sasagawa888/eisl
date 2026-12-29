@@ -77,7 +77,7 @@ sudo dpkg-reconfigure console-setup
 ---
 
 ### `(gr-rect x0 y0 x1 y1 color :rest opt)`
-- **Description:** Draws a circle with the specified center, radius, and color.
+- **Description:** Draws a rectangle with opposite corners at `(x0, y0)` and `(x1, y1)` in the specified color.
 - **Arguments:** 
   - `x0`: Integer X-coordinate of the upper left
   - `y0`: Integer Y-coordinate of the upper left
@@ -119,16 +119,23 @@ sudo dpkg-reconfigure console-setup
 
 ;; Example usage
 (defun draw ()
-  (gr-open)
-  (gr-cls 'black)
-  (c-curve 1200 300 1500 600 10))
+  (if (gr-open)
+      (unwind-protect
+          (progn
+            (gr-cls 'black)
+            (c-curve 1200 300 1500 600 10))
+        (gr-close))
+      nil))
 
 ;; rect and circle
 (defun japan ()
-  (gr-open)
-  (gr-cls 'black)                
-  (draw-flag 900 300 400) 
-  (gr-close))
+  (if (gr-open)
+      (unwind-protect
+          (progn
+            (gr-cls 'black)
+            (draw-flag 900 300 400))
+        (gr-close))
+      nil))
 
 (defun draw-flag (x0 y0 w)
   (let* ((x1 (+ x0 w))

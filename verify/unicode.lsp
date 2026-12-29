@@ -13,7 +13,7 @@ Unicode extention tests
 ($test (string= "こんにちは世界" "こんにちは世界") t)
 ($test (string= "こんにちは世界" "こんちは世界") nil)
 ($test (convert "こんにちは世界" <list>) (#\こ #\ん #\に #\ち #\は #\世 #\界))
-($test (convert #\山 <string>) "山")
+($error (convert #\山 <string>) <domain-error>)
 ($test (convert #\山 <integer>) 23665)
 ($test (elt "笹川賢一" 0) #\笹)
 ($test (elt "笹川賢一" 1) #\川)

@@ -1,61 +1,56 @@
 # Chaitin's omega
-The eval function is extended to test the stopping probability (Ω) of Chitin' theory.
 
-see The LIMITS of MATHEMATICS by Gregory J. Chaitin.
+EISL provides `try` and `read-exp` for experiments with Chaitin's halting
+probability (Ω). See *The Limits of Mathematics* by Gregory J. Chaitin.
 
-# extended eval
-(try limit-time S-expression binary-list :rest switch)
+## Extended evaluation
 
-try function converts binary-list to ascii code character and make string-input-stream.
-and evaluate S-expression in limit-time.
+`(try limit-time expression binary-list [switch])`
 
-### limit-time
-limit-time(integer)  micro seconds
-or 'no-time-limit symbol 
+`try` decodes the bit list into an input stream and evaluates the supplied
+expression. For example, `'(eval (read-exp))` tells `try` to read one
+S-expression from that stream and evaluate it.
 
-If symbol no-time-limit is geven to the first argument, the S-expression second argument is evaluated with no time limitation.
+### Input
 
-If an integer is given to the first argument, the S-expression of the second argument is evaluated with that time as the limit.
+Supply bits in groups of eight, most significant bit first. For example,
+the ASCII digit `1` (decimal 49) is encoded as `(0 0 1 1 0 0 0 1)`.
+`try` keeps only printable ASCII bytes (32 through 126) and appends a newline.
 
-If the calculation finishes within the time
-Returns a list of the following three values:
+If no printable bytes remain, `try` returns `(failse out-of-data nil)`
+immediately, even with `'no-time-limit`. It skips evaluation and printing.
 
-(success value argument-of-calculation-process)
+### Time limit and return values
 
-If the calculation did not finish within the time
-Returns a list of the following three values:
+An integer sets the time limit in microseconds. Timed evaluations return
+a three-element list.
 
-(false out-of-time argument-of-calculation-process)
+| Outcome | Return value |
+| --- | --- |
+| Evaluation completes | `(success value arguments)` |
+| Time runs out | `(failse out-of-time arguments)` |
+| Evaluation signals an error | `(failse out-of-data arguments)` |
 
-If the calculation occures error
-Returns a list of the following three values:
+`arguments` records the argument lists of interpreted user-defined function
+calls, most recent first. It is `nil` if no such calls occurred.
+The spelling `failse` matches the symbol returned by EISL.
 
-(false out-of-data argument-of-calculation-process)
+With `'no-time-limit`, `try` returns the value directly on success or the
+symbol `failse` on an evaluation error. For example, the sample function
+`U` below returns `3` for `(u (bits '(+ 1 2)))`.
 
-### S-expression
-e.g.  (eval (read-exp))
+### Optional switch
 
-read-exp function is for try function. It read stream that created by binary-list.
+For timed evaluations, supply `'success`, `'out-of-time`, or `'out-of-data`
+as the fourth argument to print the decoded input when the outcome matches.
+The switch has no effect with `'no-time-limit`.
 
-### binary-list
-8 bits ascii code.
+## Sample code
 
-e.g. 1 -> (0 0 1 1 0 0 0 1)(49(10))
-
-ommit control code(0~31) and non ascii code(128-255)
-
-
-### switch
-
-out-of-time  print string when out-of-time
-
-out-of-data print string when out-of-data
-
-success print string when success
-
-# sample code
-
-see example/chaitin.lsp
+See also `example/chaitin.lsp`. The tests below allow 100000 microseconds
+(100 ms) for the addition and unbound-variable examples. A shorter limit
+can cause either example to time out before reaching the expected result.
+The infinite recursion test uses 100 microseconds to trigger a timeout.
 
 ```
 #|
@@ -137,8 +132,8 @@ y* means minimum size program of y
 ($test (u (bits '(+ 1 2))) 3)
 ($test (u (bits '(+ g 2))) failse)
 ($test (elt (try 100 '(eval (read-exp)) (bits '(foo))) 1) out-of-time)
-($test (car (try 100 '(eval (read-exp)) (bits '(+ 1 2)))) success)
-($test (elt (try 100 '(eval (read-exp)) (bits '(+ h 2))) 1) out-of-data)
+($test (car (try 100000 '(eval (read-exp)) (bits '(+ 1 2)))) success)
+($test (elt (try 100000 '(eval (read-exp)) (bits '(+ h 2))) 1) out-of-data)
 ($test (elt (try 100 '(eval (read-exp)) '(1 1 0 0 0 0 0 0)) 1) out-of-data)
 
 

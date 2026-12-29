@@ -55,7 +55,7 @@
              (if (= n 0) 'c (a (- n 1)))))
     (a n)))
 
-#|
+
 (defun test-labels7 (n)
   ;; nested labels
   (labels ((outer (x)
@@ -63,7 +63,7 @@
                         (+ x y)))
                (inner 100))))
     (outer n)))
-|#
+
 
 
 (defun test-labels8 (n)
@@ -72,14 +72,14 @@
              (* x y)))
     (+ n 10)))
 
-#|
+
 (defun test-labels9 (n)
   ;; labels body has multiple forms
   (labels ((f (x)
              (+ x 1)))
     (f n)
     (f (+ n 10))))
-|#
+
 
 (defun test-labels10 (n)
   ;; local recursive Fibonacci
@@ -145,9 +145,9 @@
    (test-labels6 1)      ;; B
    (test-labels6 2)      ;; C
    (test-labels6 3)      ;; A
-   ;(test-labels7 5)      ;; 105
+   (test-labels7 5)      ;; 105
    (test-labels8 3)      ;; 30
-   ;(test-labels9 1)      ;; 12
+   (test-labels9 1)      ;; 12
    (test-labels10 10)    ;; 55
    (test-labels11 10)    ;; 10
    (test-labels12 0)     ;; 0

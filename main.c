@@ -1983,6 +1983,17 @@ int eval(int addr, int th)
 	    res = eval(temp, th);
 	    shelter_pop(th);
 	    return (res);
+	} else if ((val = functionp(car(addr)))) {
+	    if (GET_CDR(car(addr)) != NIL)
+		error(UNDEF_FUN, "eval", addr, th);
+	    temp = evlis(cdr(addr), th);
+	    examin_sym = car(addr);
+	    st = getETime();
+	    res = apply(val, temp, th);
+	    en = getETime();
+	    if (prof_sw == 2)
+		profiler(car(addr), en - st);
+	    return (res);
 	} else if (subrp(car(addr))) {
 	    st = getETime();
 	    res = apply(caar(addr), evlis(cdr(addr), th), th);
@@ -2002,17 +2013,6 @@ int eval(int addr, int th)
 	    res = apply(caar(addr), evlis(cdr(addr), th), th);
 	    en = getETime();
 	    if (prof_sw == 1)
-		profiler(car(addr), en - st);
-	    return (res);
-	} else if ((val = functionp(car(addr)))) {
-	    if (GET_CDR(car(addr)) != NIL)
-		error(UNDEF_FUN, "eval", addr, th);
-	    temp = evlis(cdr(addr), th);
-	    examin_sym = car(addr);
-	    st = getETime();
-	    res = apply(val, temp, th);
-	    en = getETime();
-	    if (prof_sw == 2)
 		profiler(car(addr), en - st);
 	    return (res);
 	} else if (macrop(car(addr))) {

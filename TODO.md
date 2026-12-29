@@ -9,6 +9,15 @@
 
 ## 保留事項
 
+- [ ] **`labels` で組み込み関数名を使った場合のコンパイラ不一致（保留）**　`verify/stress1.lsp` の `test-labels8` は `labels` 内で `+` を `(x y) -> (* x y)` と定義し、`(test-labels8 3)` が `30` になることを期待する。Linux x86-64 の Easy-ISLisp Ver5.87 で、インタプリタは修正前 `13`、局所関数を優先する変更後 `30`。コンパイル版は修正前後とも `13`。
+
+  インタプリタでは `syntax.c` の `f_labels` が関数をレキシカル環境に登録する一方、`main.c` の `eval` が `subrp` / `fsubrp` を `functionp` より先に判定していた。`eval` の判定順変更で局所関数が組み込み関数より先に呼ばれ、stress1 のインタプリタ実行は期待値と一致した。
+
+  コンパイラの `library/compiler.lsp` は2引数の `=`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, `mod`, `eq` を `comp-numeric` に送り、直接演算コードを出力する。局所関数 `+` がある場合もこの経路を通る点が原因候補。`function-arg` に名前がある場合にこの最適化を避ける変更を一度試したが、コンパイル結果は依然 `13` だったため取り消した。したがってコンパイラの根本原因は未確定。
+
+  再現確認は `./eisl -r -e '(progn (load "verify/stress1.lsp") (format (standard-output) "~S~%" (run-all)))'` と、`./eisl -c -e '(compile-file "verify/stress1.lsp")'` の後に `./eisl -r -e '(progn (load "verify/stress1.o") (format (standard-output) "~S~%" (run-all)))'`。コンパイル版の `run-all` では該当値だけ `13`、期待値は `30`。コンパイラ修正と再検証が残る。
+
+
 - [ ] **コンパイラでの局所関数の参照（保留）**　`labels` や `flet` の局所関数を内側の `lambda` から呼ぶと、生成された C 関数から局所定義が見えず、実行時に未解決シンボルで異常終了する。コンパイル版の `library/combination.lsp` では `permutation` と `permutation-with-repetition` が該当する。同名の大域関数があると、次の例ではエラーなしに大域関数を呼び、誤った値を返す。
 
   ```lisp

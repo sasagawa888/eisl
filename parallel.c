@@ -7,116 +7,123 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <pthread.h>
+#include <stdatomic.h>
+#include <sched.h>
 #include <sys/time.h>
 #include "eisl.h"
 
 
 /* multi thread parallel functions */
-void mt_enqueue(int n)
+_Thread_local int worker_id;
+static int worker_number[PARASIZE];
+static bool ready[PARASIZE];
+static int running, paused;
+static atomic_bool gc_requested;
+static char *stack_top[PARASIZE], *worker_base[PARASIZE];
+
+/* Only the main thread collects. Keep the worker frame and saved
+ * registers alive until the main thread has scanned them. */
+__attribute__((noinline))
+void pause_for_gc(void)
 {
-    mt_queue[mt_queue_pt] = n;
-    mt_queue_pt++;
+    __builtin_unwind_init();
+    /* alloca puts the scan boundary below the saved registers. */
+    char *top = __builtin_alloca(sizeof(int));
     pthread_mutex_lock(&mutex);
-    pthread_cond_signal(&mt_cond_queue);
+    gc_requested = true;
+    stack_top[worker_id] = top;
+    paused++;
+    pthread_cond_signal(&mt_cond_main);
+    while (gc_requested)
+	pthread_cond_wait(&mt_cond_gc, &mutex);
+    paused--;
+    stack_top[worker_id] = NULL;
     pthread_mutex_unlock(&mutex);
 }
 
-int mt_dequeue(int arg)
+void request_gc(void)
 {
-    int num, i;
-
-    if (mt_queue_pt == 0) {
-	pthread_mutex_lock(&mutex);
-	pthread_cond_wait(&mt_cond_queue, &mutex);
-	pthread_mutex_unlock(&mutex);
-    }
-
-    num = mt_queue[0];
-    mt_queue_pt--;
-    for (i = 0; i < mt_queue_pt; i++) {
-	mt_queue[i] = mt_queue[i + 1];
-    }
-    pthread_mutex_lock(&mutex);
-    para_input[num] = arg;
-    para_output[num] = NIL;
-    pthread_cond_signal(&mt_cond_para[num]);
-    pthread_mutex_unlock(&mutex);
-
-    return (num);
+    gc_requested = true;
 }
 
+void poll_gc(void)
+{
+    if (worker_id && gc_requested)
+	pause_for_gc();
+}
+
+/* Reserve a distinct result slot for each expression until wait_para. */
 int eval_para(int arg)
 {
-    int num;
-
-    num = mt_dequeue(arg);
-    return (num);
+    if (worker_id || mt_queue_pt >= mt_queue_num)
+	error(WRONG_ARGS, "eval-para", arg, worker_id);
+    int num = ++mt_queue_pt;
+    para_input[num] = arg;
+    para_output[num] = NIL;
+    return num;
 }
 
 void *parallel(void *arg)
 {
-    int ret;
     int num = *(int *) arg;
 
+    worker_id = num;
     stack_base = __builtin_frame_address(0);
-
-    while (1) {
-	pthread_mutex_lock(&mutex);
-	pthread_cond_wait(&mt_cond_para[num], &mutex);
-	pthread_mutex_unlock(&mutex);
+    pthread_mutex_lock(&mutex);
+    worker_base[num] = stack_base;
+    for (;;) {
+	while (!ready[num] && !parallel_exit_flag)
+	    pthread_cond_wait(&mt_cond_para[num], &mutex);
 	if (parallel_exit_flag)
-	    goto exit;
+	    break;
+	ready[num] = false;
+	pthread_mutex_unlock(&mutex);
 
 	ep[num] = ep[0];
 	set_cunwind_pt(0);
-	ret = setjmp(thread_buf);
-	if (ret == 0) {
+	if (setjmp(thread_buf) == 0)
 	    para_output[num] = eval(para_input[num], num);
-	} else if (ret == 1) {
-	}
-	mt_enqueue(num);
-	if (mt_queue_pt == mt_queue_num) {
-	    pthread_mutex_lock(&mutex);
-	    pthread_cond_signal(&mt_cond_main);
-	    pthread_mutex_unlock(&mutex);
-	}
+
+	pthread_mutex_lock(&mutex);
+	running--;
+	pthread_cond_signal(&mt_cond_main);
     }
-  exit:
-    pthread_exit(NULL);
+    pthread_mutex_unlock(&mutex);
+    return NULL;
 }
 
 void init_para(void)
 {
-    int i;
-
-    /* mt_queue[1,2,3,4,...] worker thread number 
-     * mt_para_thread[1] has worker-number 1
-     * mt_para_thread[2] has worker-number 2 ... 
-     */
-    for (i = 0; i < mt_queue_num; i++) {
-	mt_queue[i] = i + 1;
+    parallel_exit_flag = false;
+    mt_queue_pt = 0;
+    for (int i = 1; i <= mt_queue_num; i++) {
+	worker_number[i] = i;
+	para_input[i] = para_output[i] = NIL;
+	pthread_cond_init(&mt_cond_para[i], NULL);
+	if (pthread_create(&mt_para_thread[i], NULL, parallel, &worker_number[i])) {
+	    pthread_cond_destroy(&mt_cond_para[i]);
+	    mt_queue_num = i - 1;
+	    exit_para();
+	    mt_queue_num = 0;
+	    thread_num = 1;
+	    thread_flag = false;
+	    error(SYSTEM_ERR, "mt-create", NIL, 0);
+	    return;
+	}
     }
-
-    for (i = 0; i < mt_queue_num; i++) {
-	pthread_create(&mt_para_thread[i + 1], NULL, parallel,
-		       &mt_queue[i]);
-    }
-
-    mt_queue_pt = mt_queue_num;
 }
-
 
 void exit_para(void)
 {
-    int i;
-
+    pthread_mutex_lock(&mutex);
     parallel_exit_flag = true;
-    for (i = 1; i <= mt_queue_num; i++) {
-	pthread_mutex_lock(&mutex);
+    for (int i = 1; i <= mt_queue_num; i++)
 	pthread_cond_signal(&mt_cond_para[i]);
-	pthread_mutex_unlock(&mutex);
+    pthread_mutex_unlock(&mutex);
+    for (int i = 1; i <= mt_queue_num; i++) {
+	pthread_join(mt_para_thread[i], NULL);
+	pthread_cond_destroy(&mt_cond_para[i]);
     }
-
 }
 
 int get_para_output(int n)
@@ -127,9 +134,34 @@ int get_para_output(int n)
 int wait_para(void)
 {
     pthread_mutex_lock(&mutex);
-    pthread_cond_wait(&mt_cond_main, &mutex);
+    running = mt_queue_pt;
+    for (int i = 1; i <= mt_queue_pt; i++) {
+	ready[i] = true;
+	pthread_cond_signal(&mt_cond_para[i]);
+    }
+    /* A worker either reaches a GC safe point or finishes its job. */
+    while (running || gc_requested) {
+	if (paused == running && gc_requested) {
+	    gbc();
+	    gc_requested = false;
+	    pthread_cond_broadcast(&mt_cond_gc);
+	}
+	if (running)
+	    pthread_cond_wait(&mt_cond_main, &mutex);
+    }
+    mt_queue_pt = 0;
     pthread_mutex_unlock(&mutex);
     return (0);
+}
+
+void mark_worker_stacks(void)
+{
+    for (int i = 1; i <= mt_queue_num; i++) {
+	mark_cell(para_input[i]);
+	mark_cell(para_output[i]);
+	if (stack_top[i])
+	    mark_c_stack(stack_top[i], worker_base[i]);
+    }
 }
 
 int f_mt_create(int arglist, int th)
@@ -140,7 +172,7 @@ int f_mt_create(int arglist, int th)
 
     if (!integerp(arg1))
 	error(NOT_INT, "mt-create", arg1, th);
-    if (GET_INT(arg1) > PARASIZE)
+    if (GET_INT(arg1) <= 0 || GET_INT(arg1) >= PARASIZE)
 	error(WRONG_ARGS, "mt-create", arg1, th);
     if (thread_flag)
 	error(WRONG_ARGS, "mt-create", arg1, th);
@@ -155,7 +187,7 @@ int f_mt_create(int arglist, int th)
 
 int f_mt_close(int arglist, int th)
 {
-    if (!nullp(arglist))
+    if (worker_id || !nullp(arglist))
 	error(ILLEGAL_ARGS, "mt-close", arglist, th);
 
     exit_para();
@@ -214,9 +246,7 @@ int f_mt_let(int arglist, int th)
 	i++;
     }
 
-    pthread_mutex_lock(&mutex);
-    pthread_cond_wait(&mt_cond_main, &mutex);
-    pthread_mutex_unlock(&mutex);
+    wait_para();
     parallel_flag = 0;
     if (error_flag) {
 	error_flag = false;
@@ -271,9 +301,7 @@ int f_mt_call(int arglist, int th)
 	i++;
     }
 
-    pthread_mutex_lock(&mutex);
-    pthread_cond_wait(&mt_cond_main, &mutex);
-    pthread_mutex_unlock(&mutex);
+    wait_para();
     parallel_flag = 0;
     if (error_flag) {
 	error_flag = false;
@@ -318,9 +346,7 @@ int f_mt_exec(int arglist, int th)
 	i++;
     }
 
-    pthread_mutex_lock(&mutex);
-    pthread_cond_wait(&mt_cond_main, &mutex);
-    pthread_mutex_unlock(&mutex);
+    wait_para();
     parallel_flag = 0;
     if (error_flag) {
 	error_flag = false;
@@ -338,7 +364,11 @@ int f_mt_lock(int arglist, int th)
 
     int res;
 
-    pthread_mutex_lock(&mutex1);
+    /* The lock owner may be waiting for us to stop for GC. */
+    while (pthread_mutex_trylock(&mutex1) == EBUSY) {
+	poll_gc();
+	sched_yield();
+    }
     res = f_progn(arglist, th);
     pthread_mutex_unlock(&mutex1);
     return (res);

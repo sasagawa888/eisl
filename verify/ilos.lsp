@@ -198,6 +198,12 @@
 ($test (foo-39 2 3) (20 30) equal)
 ($test (funcall f) (20 30 (2 3)) equal)
 
+;; The copy of the original arguments must survive collection.
+(defgeneric foo-40 (x))
+(defmethod foo-40 ((x <list>)) x)
+(defmethod foo-40 ((x <cons>)) (gbc) (call-next-method))
+($test (foo-40 (list 1 2 3)) (1 2 3) equal)
+
 ($ap 2 "ILOS execute end")
 
 ($finish-tests)

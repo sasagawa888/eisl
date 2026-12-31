@@ -453,7 +453,8 @@ void ignore_jump(void)
 {
     struct ignore_frame *p = ignore_top;
 
-    if (p == NULL)
+    /* A handler installed inside ignore-errors gets the condition first. */
+    if (p == NULL || error_handler != p->save[10])
 	return;
     handling_resource_err = false;
     /* clean-ups of interpreter's unwind-protect */

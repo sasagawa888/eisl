@@ -242,9 +242,12 @@ int freshcell(void)
     res = hp[0];
     hp[0] = GET_CDR(hp[0]);
     SET_CDR(res, 0);
-    fc[0]--;
+    int remaining = --fc[0];
+    /* Workers also allocate from the shared list. Collect at the next eval. */
+    if (worker_id && remaining == FREESIZE / 10)
+	request_gc();
     pthread_mutex_unlock(&mutex);
-    if (fc[0] <= 50 && !handling_resource_err) {
+    if (remaining <= 50 && !handling_resource_err) {
 	handling_resource_err = true;
 	error(RESOURCE_ERR, "freshcell", NIL, 0);
     }

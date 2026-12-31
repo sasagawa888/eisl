@@ -16,7 +16,10 @@
 DEF_PREDICATE(EMPTY, EMP)
 int gbc(void)
 {
-    gbc_sequence();
+    if (worker_id)
+	pause_for_gc();
+    else
+	gbc_sequence();
     return 0;
 }
 
@@ -73,18 +76,24 @@ static void mark_children(int addr);
 _Thread_local char *stack_base = NULL;	/* bottom of C stack, set by main() and parallel() */
 
 __attribute__((noinline))
-static void mark_c_stack(void)
+void mark_c_stack(char *p, char *base)
 {
-    char *p = __builtin_frame_address(0);
     int addr;
 
-    if (stack_base == NULL)
+    if (base == NULL)
 	return;
-    for (; p + sizeof(int) <= stack_base; p += sizeof(int)) {
+    for (; p + sizeof(int) <= base; p += sizeof(int)) {
 	addr = *(volatile int *) p;
 	if (addr > 0 && addr < cell_size)
 	    mark_cell(addr);
     }
+}
+
+/* Start in a child frame to include registers spilled by the caller. */
+__attribute__((noinline))
+static void mark_main_stack(void)
+{
+    mark_c_stack(__builtin_frame_address(0), stack_base);
 }
 
 /* living bignums. collected while marking */
@@ -122,7 +131,8 @@ void gbc_sequence(void)
 
     /* mark C stack. registers are saved in this frame before it */
     __builtin_unwind_init();
-    mark_c_stack();
+    mark_main_stack();
+    mark_worker_stacks();
 
     /* mark nil and t */
     MARK_CELL(NIL);
@@ -167,6 +177,8 @@ void gbc_sequence(void)
     }
     /* mark generic_list */
     mark_cell(generic_list);
+    mark_cell(generic_vars);
+    mark_cell(next_method);
 
     /* mark setf_list. generic functions related setf */
     mark_cell(setf_list);
@@ -344,7 +356,12 @@ int check_gbc(int th)
     }
 
 
-    if (fc[th] < FREESIZE || big_pt0 >= big_gc_limit) {
+    if (worker_id)
+	poll_gc();
+    int limit = FREESIZE;
+    if (thread_flag && limit > cell_size / (2 * (mt_queue_num + 1)))
+	limit = cell_size / (2 * (mt_queue_num + 1));
+    if (fc[th] < limit || big_pt0 >= big_gc_limit) {
 	gbc();
     }
 

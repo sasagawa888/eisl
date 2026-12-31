@@ -187,7 +187,7 @@ jmp_buf block_buf[CTRLSTK];
 jmp_buf catch_buf[CTRLSTK];
 jmp_buf cont_buf;
 jmp_buf repl_buf;
-jmp_buf thread_buf;
+_Thread_local jmp_buf thread_buf;
 jmp_buf process_buf;
 jmp_buf network_buf;
 
@@ -214,9 +214,8 @@ int process_arg;		/* when -p option child process number */
 
 
 /* multi thread */
-pthread_mutex_t mutex;
-pthread_mutex_t mutex1;
-int mt_queue[PARASIZE];
+pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t mutex1 = PTHREAD_MUTEX_INITIALIZER;
 int mt_queue_pt;
 int mt_queue_num;
 int thread_num = 1;
@@ -224,8 +223,8 @@ int para_input[PARASIZE];
 int para_output[PARASIZE];
 pthread_t mt_para_thread[PARASIZE];
 pthread_cond_t mt_cond_para[PARASIZE];
-pthread_cond_t mt_cond_main;
-pthread_cond_t mt_cond_queue;
+pthread_cond_t mt_cond_main = PTHREAD_COND_INITIALIZER;
+pthread_cond_t mt_cond_gc = PTHREAD_COND_INITIALIZER;
 pthread_attr_t mt_para_attr[PARASIZE];
 size_t mt_para_size[PARASIZE];
 

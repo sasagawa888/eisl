@@ -109,4 +109,14 @@
 ($ap 1 "unwind-protect & with-handler")
 (test-all)
 
+($test (catch 'k
+         (ignore-errors
+           (with-handler (lambda (c) (throw 'k 'handled))
+             (error "inner"))))
+       handled eq)
+($test (catch 'k
+         (with-handler (lambda (c) (throw 'k 'outer))
+           (ignore-errors (error "inner"))))
+       nil eq)
+
 ($finish-tests)
